@@ -1,0 +1,117 @@
+:root {
+  color-scheme: dark;
+  --bg: #101416;
+  --panel: #191e21;
+  --line: #343d40;
+  --ink: #f0f2ef;
+  --dim: #a9b4b7;
+  --teal: #7bdcca;
+  --amber: #ffa567;
+  --purple: #b3a4ff;
+  --mono: ui-monospace, "DejaVu Sans Mono", monospace;
+  font: 15px/1.5 system-ui, "DejaVu Sans", sans-serif;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+body { background: var(--bg); color: var(--ink) }
+[hidden] { display: none !important }
+.wrap { width: min(1170px, 94%); margin: auto }
+header { border-bottom: 1px solid var(--line) }
+.banner, .heading, .controls, .topline, .actions, .slot {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.banner, .heading, .controls, .topline, .slot { justify-content: space-between }
+.actions { gap: 0; align-items: flex-end; margin: -4px }
+.actions > * { margin: 4px }
+#legend { margin: 0 }
+#legend > * { margin: 0 14px 0 0 }
+.banner { padding: 15px 0; font-size: 14px }
+.brand { font-size: 16px; font-weight: 700; color: var(--teal); text-decoration: none }
+.slash { color: #718088; margin: 0 8px }
+main { display: grid; gap: 15px; padding: 24px 0 }
+h1 { font-size: 34px; letter-spacing: -1.2px; line-height: 1.25 }
+h2 { font-size: 18px; letter-spacing: -.3px }
+p, .muted, #position, label { color: var(--dim); font-size: 13px }
+p { margin: 5px 0 8px }
+#position { margin-left: 12px }
+button, select {
+  border: 1px solid #414c51; background: #252c30; color: var(--ink);
+  border-radius: 7px; padding: 8px 11px; font: 500 13px/1.45 system-ui, "DejaVu Sans", sans-serif;
+  cursor: pointer; height: 38px;
+}
+label { display: grid; gap: 3px; font-size: 12px }
+button:hover, select:hover { border-color: var(--teal) }
+.primary, #play { background: var(--teal); color: #0f2321; border-color: var(--teal); font-weight: 700 }
+button:disabled, select:disabled { opacity: .42; cursor: default }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--teal); outline-offset: 2px;
+}
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0 }
+.overview { padding: 19px 22px 22px }
+#time { font: 600 19px var(--mono) }
+#scrub { width: 100%; accent-color: var(--teal); cursor: pointer; margin: 14px 0 0 }
+#moment { font-size: 14px; margin: 4px 0 6px; color: var(--dim) }
+.split, .pair, .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px }
+.split { grid-template-columns: minmax(0,1.95fr) minmax(0,1fr); gap: 22px }
+#chart { width: 100%; height: 184px; margin: 6px 0 3px; display: block; cursor: pointer }
+#moments { margin: 0 -4px 14px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 0 4px }
+#moments button { white-space: nowrap; font-size: 12px; height: 32px; padding: 4px 10px; border-radius: 16px }
+#moments .current { border-color: var(--teal); color: var(--teal) }
+#legend { font-size: 13px; font-variant-numeric: tabular-nums }
+.dot { display: inline-block; height: 9px; width: 9px; border-radius: 50%; margin-right: 6px }
+.compare { background: #111619; border: 1px solid #2d383c; border-radius: 10px; padding: 18px }
+.eyebrow, .stamp { font: 11px/1.5 var(--mono); letter-spacing: .6px; color: var(--dim); text-transform: uppercase }
+#winner { font-size: 25px; font-weight: 650; color: var(--amber); margin: 5px 0 10px; line-height: 1.25 }
+#compare { border-bottom: 1px solid var(--line); padding-bottom: 15px; font-size: 14px }
+#stats { margin-top: 15px; line-height: 1.7 }
+#gates { font-size: 13px; color: var(--teal) }
+.topic, .entry, .goal, .slot { border-top: 1px solid var(--line); padding: 11px 0 }
+.topic:first-child, .entry:first-child, .goal:first-child { border: 0 }
+.topic:last-child, .entry:last-child { padding-bottom: 0 }
+.topic .topline { font-size: 14px; margin-bottom: 2px }
+.topic .topline span { font: 12px var(--mono) }
+.track { height: 4px; border-radius: 5px; background: #323c40; margin: 9px 0 }
+.track i { display: block; height: 100%; border-radius: inherit }
+.topic p, .entry p { margin: 4px 0 }
+.entry strong { display: block; font-weight: 600; font-size: 14px }
+.entry p.answer { color: var(--ink); font-size: 14px }
+.scroll { max-height: 300px; overflow: auto; padding-right: 6px; margin-top: 8px }
+.times { margin-top: 16px }
+.times .muted { align-self: center }
+.metrics { gap: 5px 18px; margin-top: 10px }
+.metric { font-size: 13px; display: flex; justify-content: space-between; gap: 5px; color: var(--dim); text-transform: capitalize }
+.metric b { font-family: var(--mono); font-weight: 500; color: var(--ink) }
+.goal summary { cursor: pointer; font-size: 14px }
+.event { display: flex; gap: 10px; height: auto; text-align: left; width: 100%; border: 0; border-radius: 5px; background: transparent; font-weight: 400; padding: 7px }
+.event:hover, .event.current { background: #243533; color: var(--teal) }
+.event .stamp { flex-shrink: 0; letter-spacing: 0 }
+#notice { background: #242f31; color: var(--teal); padding: 10px 15px; border-radius: 7px }
+#notice.error { color: #ffbca4; background: #381f1d }
+footer { text-align: center; color: var(--dim); padding: 12px 0; font-size: 12px }
+@media(max-width:850px) {
+  .split, .pair { grid-template-columns: minmax(0,1fr) }
+  .heading { align-items: flex-start }
+  .compare { padding: 15px }
+  #winner { font-size: 22px }
+}
+@media(max-width:540px) {
+  main { padding-top: 15px }
+  .wrap { width: 94% }
+  .panel { padding: 15px }
+  .actions > * { margin: 3px }
+  #setup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100% }
+  #setup select { min-width: 0; width: 100% }
+  .controls .actions button { padding: 6px; font-size: 12px }
+  .metrics { grid-template-columns: minmax(0,1fr) }
+  .topline { gap: 3px }
+  h1 { font-size: 28px }
+  button,select { padding: 7px 9px }
+  .stamp { font-size: 10px }
+}
+
+.workshop .week-only, .workshop #moments, .workshop #stop { display: none }
+.workshop #last-pair { grid-template-columns: minmax(0,1fr) }
+.workshop .overview { padding-block: 14px }
+.workshop #moment { margin-bottom: 0; color: var(--ink) }
+.workshop #scrub { margin-top: 10px }
+.workshop #pause-meeting { color: var(--amber) }
