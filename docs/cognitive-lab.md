@@ -12,6 +12,14 @@ reference core's `initial_state`, `observe`, `advance`, `rank`,
 `anticipation` and `belief_metrics`. JavaScript never calculates cognitive
 state or goal scores. No action is dispatched.
 
+## Talk to Lumen
+
+Use [Talk to Lumen](http://127.0.0.1:8765/talk) for ongoing conversation and
+voice validation. Follow the [experiment and validation guide](talk-to-lumen.md)
+to replay a scenario, inspect a change in priorities and compare speech
+delivery. Its ephemeral session is separate from the main lab journal and
+the longitudinal study checkpoints.
+
 ## Meet Rowan
 
 [Meet Rowan](http://127.0.0.1:8765/study#meeting) opens an interactive

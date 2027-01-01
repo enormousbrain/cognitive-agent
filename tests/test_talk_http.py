@@ -72,6 +72,51 @@ class TalkHTTPTests(unittest.TestCase):
         self.assertIn("Lumen", "".join(line["text"] for line in lines[1:-1]))
         self.assertEqual(lines[-1], {"done": True})
 
+    def test_robot_follow_up_with_and_without_conflicting_reports(self):
+        """Replay the paired Talk to Lumen lab check through the actual HTTP boundary."""
+        def run(reports):
+            journal = []
+
+            def say(at, message):
+                frames = self.request({**TURN, "turns": journal, "now": at, "message": message})
+                self.assertEqual(frames[-1], {"done": True})
+                reply = "".join(f.get("text", "") for f in frames)
+                self.assertTrue(reply)
+                journal.append(dict(at=at, message=message, done=at + 1, reply=reply, cut=False))
+                return frames[0]["view"]
+
+            def observe(at):
+                return self.request({**VIEW, "turns": journal, "now": at})["view"]
+
+            initial = observe(0)
+            start = say(0, "I built a little robot that’s learning to walk.")
+            self.assertEqual(start["selected"], "clarify")
+            self.assertGreater(start["signals"]["curiosity"], initial["signals"]["curiosity"])
+            if reports:
+                first = say(5, "It took its first steps!")
+                repeat = say(10, "It took its first steps!")
+                self.assertEqual(first["interests"][0]["mass"], repeat["interests"][0]["mass"])
+                conflict = say(15, "Actually, it fell over.")
+                self.assertGreater(conflict["interests"][0]["conflict"], 0)
+                self.assertEqual(conflict["delivery"], "cautious")
+            pending = say(20, "I’ll be back in 10 minutes.")
+            due = observe(620)
+            self.assertEqual(due, observe(620))
+            self.assertGreater(due["signals"]["excitement"], pending["signals"]["excitement"])
+            self.assertEqual(due["follow_up"]["status"], "pending")
+            self.assertEqual(observe(741)["follow_up"]["status"], "expired")
+            returned = say(625, "I’m back!")
+            self.assertEqual(returned["follow_up"]["status"], "fulfilled")
+            self.assertNotIn("prepare", [goal["id"] for goal in returned["goals"]])
+            self.assertEqual(self.request(VIEW)["view"], initial)
+            return due
+
+        simple = run(False)
+        contested = run(True)
+        self.assertEqual(simple["selected"], "prepare")
+        self.assertEqual(contested["selected"], "explore-robot")
+        self.assertIn("prepare", [goal["id"] for goal in contested["goals"]])
+
     def test_replay_is_isolated_and_cut_changes_state(self):
         blank = self.request(VIEW)["view"]
         body = {**VIEW, "now": 2, "turns": [PAST]}
