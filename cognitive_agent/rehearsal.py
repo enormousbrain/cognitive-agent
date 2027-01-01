@@ -75,8 +75,13 @@ class Practice:
     preferred: str = START
     pending: str | None = None
     last: dict | None = None
+    reflected: int = 0
 
     def reflect(self, day, goal, bank):
+        if day <= self.reflected:
+            return "rest"
+        self.reflected = day
+
         def estimate(key):
             if key in self.heard:
                 return fit(goal, bank[key])

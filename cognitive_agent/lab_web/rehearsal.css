@@ -1,6 +1,7 @@
 #open-hearing { border:0; padding:0; background:transparent; color:var(--a); margin:6px 0 -8px; font-size:13px }
 #open-hearing span { font-size:18px }
 #listening-lab { scroll-margin-top:12px; padding-bottom:18px }
+#practice-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:18px 0 }
 #listening-lab .deck { padding:19px 23px 14px }
 .recorder { display:grid; grid-template-columns:1fr auto auto; align-items:end; gap:16px; border-bottom:1px solid var(--stroke); padding-bottom:17px }
 .recorder h2 { font-size:clamp(17px,2vw,24px); margin:5px 0 1px }

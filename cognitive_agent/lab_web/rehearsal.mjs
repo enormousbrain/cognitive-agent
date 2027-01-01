@@ -14,9 +14,12 @@ export function readings(clips) {
 // compare their own choices at the same endpoint. Never rerender or learn here.
 export function tour(days) {
   const clips = [{day:0, lane:0, key:days[0].entities[0].personal.preferred, note:'Shared start'}];
-  const tried = new Set();
+  const tried = new Set([clips[0].key]);
   for (const {day, entities} of days) {
-    for (const [lane, {personal:p}] of entities.entries()) {
+    // Alternate the speaker when both independently try the same sound.
+    const lanes = tried.size % 2 ? [0,1] : [1,0];
+    for (const lane of lanes) {
+      const p = entities[lane].personal;
       if (!p.last || p.last.day !== day || tried.has(p.last.candidate)) continue;
       if (clips.length >= 6) break;
       tried.add(p.last.candidate);
@@ -83,11 +86,11 @@ export function player(contextFactory) {
         source.connect(context.destination);
         show(item);
         const done = new Promise(resolve => { source.onended = owner.end = resolve; });
-        const start = context.currentTime;
-        source.start();
+        const start = context.currentTime + (item === items[0] ? 0 : .28);
+        source.start(start);
         function tick() {
           if (run !== owner || owner.source !== source) return;
-          progress(Math.min(1, (context.currentTime - start) / buffer.duration));
+          progress(Math.max(0, Math.min(1, (context.currentTime - start) / buffer.duration)));
           requestAnimationFrame(tick);
         }
         tick();
@@ -183,13 +186,13 @@ export function createRehearsal() {
     plot(card, active?.key || key);
     copy('.r-theme', p.affinity || 'Exploring', card);
     copy('h2', e.label, card);
-    copy('.r-fit', percent(p.fits[key]) + ' fit', card);
+    copy('.r-fit', percent(p.fits[active?.key || key]) + ' fit', card);
     copy('.r-choice strong', voice(key), card);
     copy('.r-choice + .r-choice strong', voice(e.public), card);
     button(own, 'Hear personal preference', [[key, 'Personal choice']]);
     social.hidden = same;
     button(social, 'Hear voice with Mira', [[e.public, 'With Mira']]);
-    copy('.r-explain', !asked ? 'No request yet. Both choices match.' : !same ?
+    copy('.r-explain', !asked ? 'No listener request. Both choices match.' : !same ?
       'Uses ' + listener.value + ' with Mira. The private preference stays intact.' :
       data.recipes[key].preset === listener.value ? 'Mira already likes this voice.' :
       'Keeps this voice. Switching would cost more than ' + Math.round(data.accommodation * 100) + ' fit points.', card);

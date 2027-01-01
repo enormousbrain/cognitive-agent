@@ -68,6 +68,7 @@ class RehearsalTests(unittest.TestCase):
         p = Practice()
         goal = intention(.72, REFERENCE["Velvet"])
         self.assertEqual(p.reflect(1, goal, REFERENCE), "try")
+        self.assertEqual(p.reflect(1, goal, REFERENCE), "rest")
         self.assertEqual(p.preferred, "Velvet")
         self.assertEqual(p.reflect(2, goal, REFERENCE), "adopt")
         self.assertEqual(p.preferred, "Moth")

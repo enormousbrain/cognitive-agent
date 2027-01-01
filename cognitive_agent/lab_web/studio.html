@@ -55,10 +55,7 @@
         </label>
       </div>
       <div class="shuttle">
-        <button class="bright" id="audition" disabled>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8v4M6 4v12M10 1v18M14 5v10M18 8v4"/></svg>
-          Hear rehearsals
-        </button>
+        <button class="bright" id="audition" disabled>Hear rehearsals</button>
         <button id="endings" disabled>Hear both choices</button>
         <div class="position">
           <input type="range" min="0" max="30" value="30" id="practice-day" aria-label="Rehearsal day">
@@ -67,7 +64,7 @@
       </div>
       <div class="take-status"><span role="status" id="hearing-note">Preparing the voices…</span><span id="instrument"></span></div>
     </section>
-    <div id="practice-pair" class="twins" hidden></div>
+    <section id="practice-pair" aria-label="Rehearsal comparison" hidden></section>
     <section id="practice-history" class="comparison" hidden>
       <div class="bar"><h2>Private choices over time</h2><span class="tag">30 days</span></div>
       <p>Choose a day to hear a trial. The dots mark a new preference.</p>
