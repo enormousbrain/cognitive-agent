@@ -5,3 +5,4 @@ __pycache__/
 
 lab-models.local.json
 .env
+lumen-project.json

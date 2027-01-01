@@ -8,6 +8,11 @@ expected and observed change, and anything you could not check. Use synthetic
 examples only. Keep real transcripts, audio, credentials and preview access
 links out of public bug reports.
 
+[Private memory](private-lumen.md) adds an opt-in, authenticated conversation
+on protected previews. It has its own controls, Supabase storage, real clock
+and a fresh opportunity for initiative when you return. The sections below
+describe Guest and the synthetic lab modes.
+
 ## Start a session
 
     python -m cognitive_agent.lab

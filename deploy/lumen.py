@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from cognitive_agent import talk
+from cognitive_agent import private_api, talk
 from cognitive_agent.models import ChatCompletionsFaculty
 
 
@@ -17,6 +17,11 @@ MAX_BODY = 256_000
 class handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Keep request details out of application logs.
+
+    def end_headers(self):
+        for cookie in getattr(self, "private_cookies", ()):
+            self.send_header("Set-Cookie", cookie)
+        super().end_headers()
 
     def send_json(self, status, value):
         body = json.dumps(value, allow_nan=False).encode()
@@ -46,7 +51,8 @@ class handler(BaseHTTPRequestHandler):
         if self.path != "/api/lumen":
             return self.send_json(404, {"error": "Not found"})
         faculties, _ = self.gateway()
-        self.send_json(200, talk.metadata(faculties, organism=True, physical=True, hosted=True))
+        metadata = talk.metadata(faculties, organism=True, physical=True, hosted=True)
+        self.send_json(200, {**metadata, "privateEnabled": private_api.configuration() is not None})
 
     def do_POST(self):
         if self.path != "/api/lumen":
@@ -66,6 +72,10 @@ class handler(BaseHTTPRequestHandler):
                 raise ValueError
             data = json.loads(body.decode("utf-8"))
             faculties, token = self.gateway()
-            talk.respond(self, data, faculties, token=token)
+            if isinstance(data, dict) and data.get("op") == "private":
+                self.private_cookies = []
+                private_api.respond(self, data, faculties, token)
+            else:
+                talk.respond(self, data, faculties, token=token)
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
             self.send_json(400, {"error": "Invalid conversation request"})

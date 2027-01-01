@@ -1,6 +1,7 @@
 """Assemble a standalone Talk to Lumen preview in an empty output directory."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -8,15 +9,21 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cognitive_agent.talk import MODULES, PHYSICAL
+from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+          "private.html", "private.css", "private.mjs", "private-client.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
+          "personal", "private_api", "private_store",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 
-def build(output):
+def build(output, bundle_supabase=False):
+    project = project_settings(os.environ) if bundle_supabase else None
+    if bundle_supabase and not project:
+        raise SystemExit("Supply the Supabase project URL and a publishable key")
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise SystemExit("Use an empty output directory")
@@ -34,11 +41,16 @@ def build(output):
         destination.parent.mkdir(exist_ok=True)
         shutil.copyfile(source, destination)
 
+    if project:
+        (output / "cognitive_agent/lumen-project.json").write_text(json.dumps({
+            "LUMEN_SUPABASE_URL": project[0], "LUMEN_SUPABASE_PUBLISHABLE_KEY": project[1]
+        }) + "\n", encoding="utf-8")
+
     # The Organism runtime stays on its original host. No wildcard proxy.
     rewrites = [{"source": path, "destination": "/lumen.html"}
                 for path in ("/", "/cognitive-agent", "/talk")]
     rewrites.extend({"source": "/" + page, "destination": "/" + page + ".html"}
-                    for page in ("social", "continuity"))
+                    for page in ("social", "continuity", "private"))
     assets = set(MODULES) | set(PHYSICAL) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
     rewrites.extend({"source": f"/organism/{name}",
                      "destination": f"https://organism-eight.vercel.app/{name}"}
@@ -49,11 +61,24 @@ def build(output):
         "outputDirectory": "public",
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
+        "headers": [{"source": "/private(\\.html)?", "headers": [
+            {"key": "X-Frame-Options", "value": "DENY"},
+            {"key": "Referrer-Policy", "value": "no-referrer"},
+            {"key": "Cache-Control", "value": "private, no-store"},
+            {"key": "Content-Security-Policy", "value": (
+                "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+                "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                "worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
+                "base-uri 'none'; form-action 'self'")},
+        ]}],
     }
     (output / "vercel.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bundle-supabase", action="store_true",
+                        help="Pin this preview to the public LUMEN_SUPABASE_* settings")
     parser.add_argument("output", type=Path)
-    build(parser.parse_args().output)
+    args = parser.parse_args()
+    build(args.output, args.bundle_supabase)

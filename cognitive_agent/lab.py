@@ -293,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        extra = " 'wasm-unsafe-eval'" if self.path == "/talk" else ""
+        extra = " 'wasm-unsafe-eval'" if self.path in ("/talk", "/private") else ""
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'" + extra + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(payload)
@@ -323,7 +323,11 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
-        assets = {"/continuity": ("continuity.html", "text/html"),
+        assets = {"/private": ("private.html", "text/html"),
+                  "/private.css": ("private.css", "text/css"),
+                  "/private.mjs": ("private.mjs", "application/javascript"),
+                  "/private-client.mjs": ("private-client.mjs", "application/javascript"),
+                  "/continuity": ("continuity.html", "text/html"),
                   "/continuity.css": ("continuity.css", "text/css"),
                   "/continuity.mjs": ("continuity.mjs", "application/javascript"),
                   "/continuity-store.mjs": ("continuity-store.mjs", "application/javascript"),
@@ -369,7 +373,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("invalid JSON body or size")
             payload = json.loads(self.rfile.read(size))
             if self.path == "/api/lumen":
-                talk.respond(self, payload, self.faculties)
+                if payload == {"op": "private", "action": "session"}:
+                    self.send_json(200, {"enabled": False, "email": None})
+                else:
+                    talk.respond(self, payload, self.faculties)
             elif self.path in ("/api/social-memory", "/api/continuity-memory"):
                 store = social_store if self.path == "/api/social-memory" else continuity_store
                 try:

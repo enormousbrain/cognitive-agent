@@ -295,3 +295,8 @@ aside small { margin:7px 0 14px; font-size:12px }
   #compare { font-size:12px; padding:6px }
   #live-name { font-size:11px }
 }
+
+#private-link { margin-left:auto; font-size:14px; color:var(--mint); text-decoration:none; white-space:nowrap }
+#private-link:hover { text-decoration:underline }
+@media(max-width:860px) { header { flex-wrap:wrap } }
+@media(max-width:510px) { #private-link { font-size:13px } }

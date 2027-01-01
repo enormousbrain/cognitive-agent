@@ -146,7 +146,7 @@ def _choices(topic, correction):
     yield from QUESTIONS[topic["label"]]
 
 
-def _candidate(entity, view, turns, recall):
+def _candidate(entity, view, turns, recall, project):
     """Rank only live, eligible questions. A promised update reserves its window."""
     scores = {g["id"]: clamp(g["score"]) for g in view["goals"] if g["eligible"]}
     follow = view["follow_up"]
@@ -165,7 +165,7 @@ def _candidate(entity, view, turns, recall):
         correction = re.match(r"(?:correction|actually|i meant|i was mistaken)\b", _words(turns[-1]["message"]))
         for item in view["interests"]:
             key = labels[item["label"]]
-            if recall is not None and (recall[0] != key or item["status"] != "open"):
+            if recall is not None and (recall[0] != key or (item["status"] != "open" and not project)):
                 continue
             goal = "explore-" + key
             if item["status"] == "interested" and key == entity.focus:
@@ -174,6 +174,10 @@ def _candidate(entity, view, turns, recall):
                 continue
             terms = {"goal": .08 * scores[goal], "gap": .06 * item["gap"],
                      "interest": .05 * item["interest"], "conflict": .03 * item["conflict"]}
+            if project and goal == "clarify":
+                # A specific unfinished action is a better lead than a
+                # passing mention. Its extra weight fades with interest.
+                terms["project"] = .06 * item["interest"]
             questions = (recall[1],) if recall is not None else _choices(item, correction and key == entity.focus)
             options.append((item["label"], terms, questions))
 
@@ -186,14 +190,18 @@ def _candidate(entity, view, turns, recall):
     return "", {}, ""
 
 
-def decide(entity, turns, traits, quiet, *, recall=None):
+def decide(entity, turns, traits, quiet, *, recall=None, project=False):
     """Inspect a replayed session at its current logical time. No state changes.
 
     Only 'speak' carries a dispatchable question. A candidate is a local preview.
     A retry is a relative delay for re-evaluation, never permission to speak.
     An authorized host may supply one (topic key, question) from an episode.
-    Only a still-open goal on that topic may outlast ordinary conversational focus.
+    A still-open goal on that topic may outlast ordinary conversational focus.
+    On a verified private return, a concrete human project can instead
+    authorize the existing clarification goal. A mere mention cannot.
     """
+    if project and recall is None:
+        raise ValueError("A private project requires scoped recall")
     traits = validate_traits(traits)
     view = entity.view()
     now = view["time"]
@@ -211,15 +219,15 @@ def decide(entity, turns, traits, quiet, *, recall=None):
         return dict(result, reason="Let the speaker begin.")
     if paused:
         return dict(result, reason="The speaker requested quiet. Wait for an explicit invitation.")
-    if turns[-1]["cut"] or not turns[-1]["reply"].strip():
+    if turns[-1]["cut"] or (not project and not turns[-1]["reply"].strip()):
         return dict(result, reason="The last reply was interrupted or cancelled.")
     if "initiative" in turns[-1]:
         return dict(result, reason="Already asked once. Leave room for an answer.")
-    if entity.mode != "plan" and re.search(r"\b(?:be (?:right )?back|i have to go|goodbye|bye|brb)\b",
+    if not project and entity.mode != "plan" and re.search(r"\b(?:be (?:right )?back|i have to go|goodbye|bye|brb)\b",
                                            _words(turns[-1]["message"])):
         return dict(result, reason="The speaker is stepping away.")
 
-    topic, terms, candidate = _candidate(entity, view, turns, recall)
+    topic, terms, candidate = _candidate(entity, view, turns, recall, project)
     if not candidate:
         return dict(result, reason="No fresh question about an open topic or due update.")
 

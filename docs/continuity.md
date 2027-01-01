@@ -96,7 +96,8 @@ the background after the page closes.
 This is an operator-controlled experiment. The operator can inspect the
 journal and choose credentials. There is no real authentication, voice
 recognition, microphone access, cross-device sync, model call, scheduled
-notification or connection to live conversations. Actual hardware handoff
-requires the [shared entity service](roadmap.md#5--shared-entity-service-and-handoff),
+notification or connection to live conversations. For a signed-in
+conversation across browsers use [Private memory](private-lumen.md).
+A general hardware handoff still requires the [shared entity service](roadmap.md#5--shared-entity-service-and-handoff),
 including authenticated access and a way to cancel pending output on
 every connected client.
