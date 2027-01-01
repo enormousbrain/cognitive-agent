@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1016">
+<title>Entity Studio · Cognitive Lab</title>
+<link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.mjs"></script>
+</head>
+<body>
+<header><nav>
+  <a href="/" class="home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4" fill="currentColor"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>Cognitive Lab</a>
+  <a href="/talk">Talk to Lumen ↗</a>
+</nav></header>
+<main>
+  <div class="intro">
+    <div><h1>Entity Studio</h1>
+      <p>Two minds start alike. Change their experiences and watch what they choose.</p></div>
+    <label class="experiment">Experiment
+      <select id="preset" disabled>
+        <option value="paths">Different paths</option>
+        <option value="matched">Identical experiences</option>
+        <option value="swapped">Swap histories</option>
+        <option value="social">Social confidence</option>
+        <option value="promise">Anticipation</option>
+        <option value="names">A name of my own</option>
+        <option value="custom">Your experiment</option>
+      </select>
+    </label>
+  </div>
+  <div id="error" role="alert" hidden></div>
+  <p id="loading" role="status">Preparing both entities…</p>
+  <div id="studio" hidden>
+    <section class="deck" aria-label="Playback">
+      <div class="transport">
+        <button id="play" class="bright">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2 L14 8 L3 14Z"/></svg><span>Run</span>
+        </button>
+        <button id="prev" class="icon" title="Previous step" aria-label="Previous step"><svg viewBox="0 0 20 20"><path d="M13 4l-6 6 6 6"/></svg></button>
+        <button id="next" class="icon" title="Next step" aria-label="Next step"><svg viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg></button>
+        <output id="step" for="scrub"></output>
+        <input id="scrub" type="range" min="0" value="0" aria-label="Go to step">
+        <output id="clock"></output>
+      </div>
+      <div class="narration"><span id="guide" role="status"></span><span id="visit"></span></div>
+    </section>
+    <section class="twins" aria-label="Entity comparison"></section>
+    <section class="comparison">
+      <div class="bar">
+        <h2>How they differ</h2>
+        <select id="metric" aria-label="Signal to compare"></select>
+      </div>
+      <div class="chart">
+        <div><strong id="gap"></strong><p id="explain"></p>
+          <div id="values"><span></span><span></span></div>
+        </div>
+        <svg id="history" viewBox="0 0 480 104" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div>
+    </section>
+    <section class="workbench" aria-label="Create your own experiment">
+      <div class="bar"><h2>Try a change</h2><button id="clear">Start fresh</button></div>
+      <p id="branch"></p>
+      <div class="edit">
+        <label>Give Lumen<select id="left"></select></label>
+        <label>Give Sol<select id="right"></select></label>
+        <button id="apply" class="bright">Add step</button>
+      </div>
+      <div class="extra">
+        <button id="probe">Ask both about interests</button>
+        <button id="pause">Test a 14s pause</button>
+        <div class="editTime"><select id="elapsed" aria-label="Time to advance">
+          <option value="60">1 min</option><option value="300">5 min</option><option value="600">10 min</option>
+          <option value="3600">1 hour</option><option value="43200">12 hours</option><option value="86400" selected>1 day</option>
+          <option value="259200">3 days</option>
+        </select><button id="advance">Advance</button></div>
+        <button id="restart">Restart both</button>
+        <button id="person"></button>
+        <button id="body"></button>
+      </div>
+    </section>
+    <footer>
+      <details><summary>How this works</summary>
+        <p>Both entities start with the same drives, social confidence and rules. Color identifies each one. The moving forms respond to interest and emotion. Read the bars for measurements. Goal scores combine evidence, affect, cost and permissions.</p>
+        <p>Turns share a virtual clock. Only advancing time or testing a pause moves it. A pause shows what each entity would do, without sending a message. A restart saves and restores both minds and ends the current visit.</p>
+        <p>Relationships keep separate interests, confidence and nicknames. Only Mira can approve a public name here. A proposal alone expires on handoff. Removing a saved name affects future steps. Start fresh to clear the local experiment.</p>
+      </details>
+      <p id="storage"></p>
+    </footer>
+  </div>
+</main>
+<template id="lane">
+  <article>
+    <div class="portrait">
+      <canvas aria-hidden="true"></canvas>
+      <div class="identity">
+        <div class="tag"></div><h2></h2><span class="tone"></span>
+      </div>
+    </div>
+    <div class="content">
+      <div class="exchange"><p class="stimulus"></p><p class="answer"></p></div>
+      <div class="objective"><div class="tag">Leading goal</div><strong></strong><span></span></div>
+      <div class="meters"></div>
+      <details class="why"><summary>Inspect decision</summary><div></div></details>
+    </div>
+  </article>
+</template>
+</body>
+</html>

@@ -1,6 +1,7 @@
 import json
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 from http.server import ThreadingHTTPServer
@@ -132,25 +133,62 @@ class LabTests(unittest.TestCase):
         self.assertEqual(zero["rule"], "no_positive_eligible_score")
         self.assertIsNone(zero["winner"])
 
+    def lab_server(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, args=(.01,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
+
     def test_http_assets_and_api(self):
-        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            base = f"http://127.0.0.1:{server.server_port}"
-            try:
-                for asset in ("/", "/style.css", "/app.js"):
-                    with urlopen(base+asset) as response:
-                        self.assertEqual(response.status, 200)
-                req = Request(base+"/api/evaluate", json.dumps(scenario()).encode(), {"Content-Type": "application/json"})
-                with urlopen(req) as response:
-                    self.assertEqual(json.load(response)["selected"], "routine")
-                bad = Request(base+"/api/evaluate", b'{}', {"Content-Type": "application/json"})
-                with self.assertRaises(HTTPError) as exc:
-                    urlopen(bad)
-                self.assertEqual(exc.exception.code, 400)
-            finally:
-                server.shutdown()
-                thread.join()
+        base = self.lab_server()
+        for asset in ("/", "/style.css", "/app.js", "/talk"):
+            with urlopen(base+asset) as response:
+                self.assertEqual(response.status, 200)
+                if asset in ("/", "/talk"):
+                    self.assertIn(b'href="/studio"', response.read())
+        req = Request(base+"/api/evaluate", json.dumps(scenario()).encode(), {"Content-Type": "application/json"})
+        with urlopen(req) as response:
+            self.assertEqual(json.load(response)["selected"], "routine")
+        bad = Request(base+"/api/evaluate", b'{}', {"Content-Type": "application/json"})
+        with self.assertRaises(HTTPError) as exc:
+            urlopen(bad)
+        self.assertEqual(exc.exception.code, 400)
+
+    def test_studio_assets_and_stateless_replay(self):
+        base = self.lab_server()
+        for asset, mime in (("/studio", "text/html"), ("/studio.css", "text/css"),
+                            ("/studio.mjs", "application/javascript")):
+            with urlopen(base+asset) as response:
+                self.assertEqual(response.headers.get_content_type(), mime)
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertIn("script-src 'self';", response.headers["Content-Security-Policy"])
+                self.assertTrue(response.read())
+
+        def replay(origin=base, **changes):
+            trial = {"op": "studio", "version": 1, "events": [], **changes}
+            request = Request(base+"/api/lumen", json.dumps(trial).encode(),
+                              {"Content-Type": "application/json", "Origin": origin})
+            with urlopen(request) as response:
+                self.assertEqual(response.headers.get_content_type(), "application/json")
+                return json.load(response)
+
+        with patch("cognitive_agent.lab.talk.respond") as talk, patch("sqlite3.connect") as database:
+            result = replay()
+            self.assertEqual(result["frames"][0]["at"], 0)
+            self.assertEqual(len(result["frames"][0]["entities"]), 2)
+            self.assertEqual(replay(events=[["time", 60]])["frames"][-1]["at"], 60)
+            self.assertEqual(replay(), result)
+            for extra, status in (({"events": None}, 400), ({"model": "mock"}, 400),
+                                  ({"origin": "https://elsewhere.invalid"}, 403)):
+                with self.subTest(extra=extra):
+                    with self.assertRaises(HTTPError) as exc:
+                        replay(**extra)
+                    self.assertEqual(exc.exception.code, status)
+            talk.assert_not_called()
+            database.assert_not_called()
 
 
 if __name__ == "__main__":

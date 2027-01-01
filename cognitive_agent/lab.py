@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import continuity_store, social_store, study_api, talk
+from . import continuity_store, social_store, studio, study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -337,6 +337,9 @@ class Handler(BaseHTTPRequestHandler):
                   "/social.mjs": ("social.mjs", "application/javascript"),
                   "/social-memory.mjs": ("social-memory.mjs", "application/javascript"),
                   "/relationships.mjs": ("relationships.mjs", "application/javascript"),
+                  "/studio": ("studio.html", "text/html"),
+                  "/studio.css": ("studio.css", "text/css"),
+                  "/studio.mjs": ("studio.mjs", "application/javascript"),
                   "/talk": ("lumen.html", "text/html"),
                   "/lumen.css": ("lumen.css", "text/css"),
                   "/lumen.js": ("lumen.js", "application/javascript"),
@@ -373,7 +376,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("invalid JSON body or size")
             payload = json.loads(self.rfile.read(size))
             if self.path == "/api/lumen":
-                if payload == {"op": "private", "action": "session"}:
+                if isinstance(payload, dict) and payload.get("op") == "studio":
+                    self.send_json(200, studio.evaluate(payload))
+                elif payload == {"op": "private", "action": "session"}:
                     self.send_json(200, {"enabled": False, "email": None})
                 else:
                     talk.respond(self, payload, self.faculties)
