@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cognitive Lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body>
+<header><div><div class="brand">ENORMOUS BRAIN / COGNITIVE AGENT</div><h1>Cognitive Lab<span class="dot"></span></h1></div><div class="actions"><button id="export">Export scenario</button><label class="button">Import<input type="file" id="import" accept=".json,application/json"></label><button id="reset">Reset</button></div></header>
+<main>
+<section class="transport">
+<div class="clock"><small>LOGICAL TIME</small><strong id="clock">00:00:00</strong><span id="revision">Revision 0</span></div>
+<div class="actions"><button id="play" class="primary">▶ Play</button><button id="step">+10s</button><label>Speed <select id="speed"><option value="1">1×</option><option value="10">10×</option><option value="60">60×</option></select></label><label>Experiment <select id="preset"><option value="blank">Blank</option><option value="novel">Novel discovery</option><option value="evidence">Evidence & contradiction</option><option value="anticipation">Upcoming event</option></select></label><button id="load">Load</button></div>
+</section>
+<p id="error" role="alert" hidden></p>
+<div class="overview"><section class="panel hero"><small>TOP ELIGIBLE PROPOSAL</small><div id="selected" class="hero-value">—</div><div id="status" class="muted">No actions are dispatched.</div></section><section class="panel"><small>ARBITRATION</small><div class="actions governors"><button id="stop">Stop entity</button><label><input type="checkbox" id="safety" checked> Safety clear</label></div><p class="muted">Synthetic host controls; ranking is not execution.</p></section></div>
+<div class="two">
+<section class="panel"><h2>Goal priorities</h2><p class="muted">Click a goal to inspect its score terms and simulate progress.</p><div id="goals"></div></section>
+<section class="panel"><h2>Drives & affect</h2><p class="muted">Drag to apply a recorded lab-only perturbation. Natural decay follows the clock.</p><div id="signals" class="signals"></div></section>
+</div>
+<section class="panel charts"><div class="section-head"><h2>State history</h2><label>Signals <select id="charttype"><option value="scores">Goal scores</option><option value="affect">Affect</option><option value="drives">Drives & anticipation</option></select></label></div><canvas id="chart" aria-label="Historical values by journal step"></canvas><div id="legend" class="legend"></div><div class="replay"><label for="scrub">Replay step</label><input id="scrub" type="range" min="0" max="0" value="0"><output id="cursor">0 / 0</output><button id="latest">Live edge</button><button id="fork">Branch here</button></div><p id="replaynote" class="muted">At live edge. Horizontal axis: journal step (clock shown on replay).</p></section>
+<div class="two">
+<section class="panel"><h2>Curiosity & evidence</h2><div id="belief" class="metrics"></div><div id="topic" class="muted"></div>
+<h3>Observe evidence</h3><label class="field">Quality <input id="quality" type="range" min="0" max="1" step=".05" value=".9"><output>0.90</output></label><div class="actions"><button data-evidence="support">Independent support</button><button data-evidence="oppose">Independent contradiction</button><button data-evidence="correlated">Same source group</button></div>
+<h3>Inject stimulus</h3><label class="field">Novelty <input id="novelty" type="range" min="0" max="1" step=".05" value="1"><output>1.00</output></label><label class="field">Relevance <input id="relevance" type="range" min="0" max="1" step=".05" value="1"><output>1.00</output></label><button id="stimulus">Observe stimulus</button></section>
+<section class="panel"><h2>Anticipation</h2><div id="expectations"></div><h3>Schedule a synthetic expectation</h3><div class="formgrid"><label>Starts in (s)<input id="delay" type="number" min="0" max="3600" value="60"></label><label>Window (s)<input id="window" type="number" min="0" max="3600" value="30"></label></div><label class="field">Confidence <input id="confidence" type="range" min="0" max="1" step=".05" value=".8"><output>0.80</output></label><label class="field">Desirability <input id="desirability" type="range" min="0" max="1" step=".05" value="1"><output>1.00</output></label><label class="field">Importance <input id="importance" type="range" min="0" max="1" step=".05" value="1"><output>1.00</output></label><button id="expect">Create expectation</button></section>
+</div>
+<section class="panel"><div class="section-head"><h2>Event journal</h2><span id="count" class="muted"></span></div><div id="journal"></div></section>
+<footer>Local simulation · Python reference reducer · no models, credentials, production records, or external calls</footer>
+</main></body></html>
