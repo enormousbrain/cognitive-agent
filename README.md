@@ -84,6 +84,17 @@ The conversation panel includes an offline deterministic mock and supports
 operator-configured HTTP model faculties. To select real models without
 changing the cognitive engine, see [Conversational faculties](docs/model-adapter.md).
 
+### Entity Studio
+
+Open [Entity Studio](http://127.0.0.1:8765/studio) and run **Different paths**.
+Lumen and Sol have the same starting traits. Give them different experiences,
+advance a day, restart both, then ask the same question. Switch to **Swap
+histories** or **Identical experiences** at the same step to check the cause.
+
+Try **A name of my own** to compare an adopted name with a private nickname.
+See [the shared host and experiment guide](docs/entity-studio.md) for the
+Python API, memory boundaries and controls. All Studio inputs are synthetic.
+
 ### Talk to Lumen
 
 Open [Talk to Lumen](http://127.0.0.1:8765/talk) for a conversation with a
