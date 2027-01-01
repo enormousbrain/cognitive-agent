@@ -17,7 +17,7 @@ PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-          "entities", "studio",
+          "entities", "studio", "becoming",
           "personal", "private_api", "private_store",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 

@@ -243,7 +243,7 @@ class PackageTests(unittest.TestCase):
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-                "entities", "studio",
+                "entities", "studio", "becoming",
                 "personal", "private_api", "private_store",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
