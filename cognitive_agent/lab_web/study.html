@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Longitudinal study · Cognitive Lab</title>
   <link rel="stylesheet" href="/study.css">
+  <link rel="stylesheet" href="/meeting.css">
+  <script defer src="/meeting.js"></script>
   <script defer src="/study.js"></script>
 </head>
 <body>
@@ -28,7 +30,7 @@
       <div><h1 id="title">Lumen’s week</h1><p id="description">Seven simulated days with a synthetic entity</p></div>
       <form id="setup" class="actions" aria-label="Settings for a new run">
         <label>New run preset
-          <select id="preset"><option value="sky">Astronomy first</option><option value="rhythm">Rhythm first</option><option value="garden">Botany first</option><option value="blank">Blank study</option></select>
+          <select id="preset"><option value="meeting">Meet Rowan</option><option value="example">Social exchange demo</option><option value="sky" selected>Astronomy first</option><option value="rhythm">Rhythm first</option><option value="garden">Botany first</option><option value="blank">Blank study</option></select>
         </label>
         <label>Temperament
           <select id="temperament"><option value="reserved">Reserved</option><option value="balanced" selected>Balanced</option><option value="exploratory">Exploratory</option></select>
@@ -49,12 +51,13 @@
           <button id="next" aria-label="Next step">Next</button>
           <button id="end">End</button>
           <button id="branch">Branch here</button>
+          <button id="pause-meeting" hidden>Stop activity</button>
         </div>
       </div>
       <input type="range" min="0" max="1" value="0" id="scrub" aria-label="Journal step">
       <div id="moment"></div>
       <nav id="moments" class="actions" aria-label="Jump to a milestone"></nav>
-      <div class="split">
+      <div class="split week-only">
         <div>
           <div class="topline"><h2>Interests over time</h2><span class="muted">Simulated days</span></div>
           <canvas id="chart" aria-label="Topic interests over simulated time. Use the event slider to inspect values."></canvas>
@@ -68,7 +71,8 @@
         </div>
       </div>
     </section>
-    <div class="pair">
+    <div id="room" hidden></div>
+    <div class="pair week-only">
       <section class="panel">
         <div class="topline"><h2>Interests &amp; questions</h2><span id="episodes" class="muted"></span></div>
         <div id="topics"></div>
@@ -82,7 +86,7 @@
     <section class="panel">
       <div class="topline"><h2>Experiment controls</h2><button id="stop">Stop activity</button></div>
       <p id="editing"></p>
-      <div class="actions" id="experiments">
+      <div class="actions week-only" id="experiments">
         <label>Topic<select id="topic"></select></label>
         <label>Experience<select id="signal"><option value="notice">New observation</option><option value="support">Independent support</option><option value="challenge">Contradiction</option><option value="repeat">Repeat source</option></select></label>
         <button id="observe" class="primary">Record</button>
@@ -94,7 +98,7 @@
         <button data-hour="24">+1 day</button><button data-hour="168">+7 days</button>
       </div>
     </section>
-    <div class="pair">
+    <div class="pair week-only">
       <section class="panel">
         <div class="topline"><h2>Continuity checks</h2><span class="muted" id="checks"></span></div>
         <p id="voice"></p>
@@ -113,8 +117,8 @@
         <h2 class="times">Drives &amp; affect</h2><div id="signals"></div>
       </section>
     </div>
-    <div class="pair">
-      <section class="panel"><h2>Goal scores</h2><p>Expand a goal to see how the kernel ranked it.</p><div id="scores"></div></section>
+    <div class="pair" id="last-pair">
+      <section class="panel week-only"><h2>Goal scores</h2><p>Expand a goal to see how the kernel ranked it.</p><div id="scores"></div></section>
       <section class="panel"><h2>Input journal</h2><div id="events" class="scroll"></div></section>
     </div>
     <footer>Local simulation · Synthetic inputs · Offline test faculties · No autonomous external actions</footer>

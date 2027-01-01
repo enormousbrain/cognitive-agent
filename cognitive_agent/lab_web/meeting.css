@@ -1,0 +1,41 @@
+#room { display: grid; gap: 15px; min-width: 0 }
+#room .pair > * { min-width: 0 }
+#room .reader-state { font-size: 13px; color: var(--teal) }
+#decision { display: flex; flex-direction: column; background: linear-gradient(145deg, #182f2d, var(--panel) 58%) }
+#decision h2 { margin: 12px 0 4px; font-size: 26px; font-weight: 650; line-height: 1.25; color: var(--teal) }
+#decision .result { color: var(--amber) }
+#decision .explanation { margin: 4px 0 17px; font-size: 15px; color: var(--ink) }
+#decision .intention { margin: 3px 0 15px; font-size: 14px; color: #c8bcff }
+#decision .exchange { padding: 14px 16px; border-radius: 8px; background: #111619; margin-top: auto; font-size: 14px }
+#decision .exchange div + div { margin-top: 5px }
+#trial fieldset { padding: 0; margin: 10px 0 0; border: 0; min-width: 0 }
+#trial select { width: 100%; min-width: 0; text-overflow: ellipsis }
+#trial .permission { display: grid; grid-template-columns: 17px minmax(0,1fr); align-items: start; gap: 0 10px; margin-top: 11px; font-size: 14px; color: var(--ink); cursor: pointer }
+#trial .permission input { margin: 2px 0 0; width: 17px; height: 17px }
+#trial .permission input:disabled + span { color: var(--dim) }
+#trial .permission small { grid-column: 2; font-size: 12px; color: var(--dim) }
+#trial input { accent-color: var(--teal) }
+#trial details { margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--line) }
+#room summary { cursor: pointer; font-size: 14px }
+#trial details .pair { margin: 10px 0; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px }
+#trial button { width: 100% }
+#trial details[hidden] + button { margin-top: 14px }
+#comparison .pair { margin-top: 12px; align-items: center; font-size: 14px }
+#comparison .track { height: 6px; margin: 6px 0 13px }
+#comparison b, #candidates b { font: 13px var(--mono) }
+#comparison .compare .topline { margin-top: 7px; font-size: 13px }
+#comparison .different, #candidates .chosen p { color: var(--teal) }
+#comparison p { margin: 9px 0 0 }
+#candidates .options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-top: 12px }
+#candidates .options > div { background: #111619; padding: 12px; border: 1px solid var(--line); border-radius: 8px }
+#candidates .options .chosen { background: #1a302e; border-color: #497d73 }
+#candidates summary b { float: right; margin: 3px 0 0 8px }
+#candidates .options p { margin: 4px 0 0; font-size: 12px }
+#candidates .metrics { grid-template-columns: minmax(0,1fr); margin-bottom: 8px }
+@media (max-width: 700px) {
+  #candidates .options { grid-template-columns: minmax(0,1fr) }
+  #decision h2 { font-size: 23px }
+}
+@media (max-width: 430px) {
+  #trial details .pair { grid-template-columns: minmax(0,1fr) }
+}

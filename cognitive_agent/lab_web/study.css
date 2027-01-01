@@ -108,3 +108,10 @@ footer { text-align: center; color: var(--dim); padding: 12px 0; font-size: 12px
   button,select { padding: 7px 9px }
   .stamp { font-size: 10px }
 }
+
+.workshop .week-only, .workshop #moments, .workshop #stop { display: none }
+.workshop #last-pair { grid-template-columns: minmax(0,1fr) }
+.workshop .overview { padding-block: 14px }
+.workshop #moment { margin-bottom: 0; color: var(--ink) }
+.workshop #scrub { margin-top: 10px }
+.workshop #pause-meeting { color: var(--amber) }

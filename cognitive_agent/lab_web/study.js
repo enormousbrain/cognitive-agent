@@ -7,6 +7,8 @@ const day = time => Math.floor(time / 86400) + 1;
 const stamp = time => "Day " + day(time) + " · " + String(Math.floor(time / 3600) % 24).padStart(2, "0") + ":00";
 const sources = steps => steps.map(step => "#" + step).join(", ");
 let catalog, run, cursor, timer, base = null, busy = false, edited = false;
+const meetingRun = () => run && run.frames[1] && !!run.frames[1].meeting;
+const firstStep = () => meetingRun() ? 1 : 0;
 
 function add(parent, tag, text = "", css = "") {
   const element = document.createElement(tag);
@@ -67,6 +69,8 @@ function accept(result, reference = null, dirty = false) {
   edited = dirty;
   $("temperament").value = run.scenario.temperament;
   $("reflection").value = run.scenario.reflection ? "on" : "off";
+  if (meetingRun() && !["meeting", "example"].includes($("preset").value)) $("preset").value = "meeting";
+  if (!meetingRun() && ["meeting", "example"].includes($("preset").value)) $("preset").value = "sky";
   const moments = clear("moments");
   const names = {formed: "goal", settled: "settled", reopened: "reopened", faded: "faded"};
   for (const [i, r] of run.reflections.entries()) {
@@ -78,7 +82,7 @@ function accept(result, reference = null, dirty = false) {
     button.onclick = () => seek(frame.step);
   }
   const events = clear("events");
-  for (const frame of run.frames.slice().reverse()) {
+  for (const frame of run.frames.slice(firstStep()).reverse()) {
     const button = add(events, "button", "", "event");
     add(button, "span", "#" + frame.step + " · D" + day(frame.time), "stamp");
     add(button, "span", frame.label);
@@ -116,7 +120,7 @@ function metrics(parent, values) {
 
 // Time is the x axis. Several observations can share one timestamp.
 function chart() {
-  if (!run) return;
+  if (!run || meetingRun()) return;
   const canvas = $("chart");
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const scale = window.devicePixelRatio || 1;
@@ -250,15 +254,20 @@ function controls(f) {
   const past = cursor < run.frames.length - 1;
   const locked = past || cursor >= 120;
   const blocked = locked || f.stopped;
-  $("back").disabled = !cursor;
+  $("back").disabled = cursor <= firstStep();
   $("next").disabled = $("end").disabled = !past;
-  $("play").disabled = run.frames.length < 2;
+  $("play").disabled = run.frames.length < firstStep() + 2;
+  for (const id of ["back", "play", "next", "end", "branch"]) {
+    $(id).hidden = !!f.meeting && run.frames.length === 2;
+  }
   $("branch").disabled = !past;
-  $("stop").disabled = locked;
-  $("stop").textContent = f.stopped ? "Resume activity" : "Stop activity";
+  $("pause-meeting").hidden = !f.meeting;
+  $("pause-meeting").disabled = $("stop").disabled = locked;
+  $("pause-meeting").textContent = $("stop").textContent = f.stopped ? "Resume activity" : "Stop activity";
   $("editing").textContent = past ? "Viewing history. Branch here to try a different future, or go to End." :
     locked ? "Step limit reached. Start a new run or branch from an earlier step." :
     f.stopped ? "Time can pass. Private reflection and conversation are paused." :
+    f.meeting ? "Time changes curiosity and affect. Only a workshop turn can trigger a decision or resolve a check." :
     run.scenario.reflection ? "Experiences update evidence immediately. Lumen can reflect at noon and midnight." :
     "Private reflection is off. Experiences can still change evidence, affect and anticipation.";
   const topic = $("topic").value, t = f.topics[topic];
@@ -278,17 +287,25 @@ function controls(f) {
 
 function render() {
   const f = run.frames[cursor];
-  $("title").textContent = day(run.frames[run.frames.length - 1].time) === 7 ? "Lumen’s week" : "Lumen’s study";
+  document.querySelector("main").classList.toggle("workshop", !!f.meeting);
+  $("room").hidden = !f.meeting;
+  $("title").textContent = f.meeting ? "Lumen meets Rowan" : day(run.frames[run.frames.length - 1].time) === 7 ? "Lumen’s week" : "Lumen’s study";
   for (const b of $("moments").children) b.classList.toggle("current", Number(b.dataset.step) === cursor);
   $("description").textContent = "Synthetic study · " + run.scenario.temperament +
     " · Reflection " + (run.scenario.reflection ? "on" : "off");
   $("time").textContent = stamp(f.time);
   $("position").textContent = "Step " + cursor + " of " + (run.frames.length - 1);
+  $("scrub").hidden = run.frames.length <= firstStep() + 1;
+  $("scrub").min = firstStep();
   $("scrub").max = run.frames.length - 1;
   $("scrub").value = cursor;
   $("moment").textContent = f.label;
   [...$("events").children].forEach((b, i) => b.classList.toggle("current", i === run.frames.length - cursor - 1));
   controls(f);
+  if (f.meeting) {
+    renderMeeting(run, cursor, catalog, cursor !== run.frames.length - 1 || cursor >= 120);
+    return;
+  }
   chart();
   drawTopics(f);
   drawContinuity(f);
@@ -304,7 +321,7 @@ function pause() {
 function seek(step) {
   if (!run || busy) return;
   pause();
-  cursor = step;
+  cursor = Math.max(firstStep(), step);
   render();
 }
 
@@ -351,11 +368,15 @@ $("storage").onclick = () => change(async () => {
   }
   $("slots").hidden = !$("slots").hidden;
 });
+$("preset").onchange = () => {
+  $("temperament").value = ["meeting", "example"].includes($("preset").value) ? "exploratory" : "balanced";
+};
 $("setup").onsubmit = e => {
   e.preventDefault();
   change(async () => {
     if (!canReplace()) return;
-    const week = catalog.weeks[$("preset").value];
+    const preset = $("preset").value;
+    const week = ["meeting", "example"].includes(preset) ? catalog[preset] : catalog.weeks[preset];
     const scenario = {version: 1, events: week ? week.events : [],
       reflection: $("reflection").value === "on", temperament: $("temperament").value};
     accept(await api({op: "run", scenario, base: null}));
@@ -369,7 +390,7 @@ $("play").onclick = () => {
   if (busy) return;
   if (timer) return pause();
   const last = run.frames.length - 1;
-  if (cursor === last) seek(0);
+  if (cursor === last) seek(firstStep());
   $("play").textContent = "Pause";
   timer = setInterval(() => {
     cursor++;
@@ -382,7 +403,7 @@ $("branch").onclick = () => change(async () => {
   accept(await api({op: "run", scenario: prefix(), base: null}), null, true);
   notice("Branched at step " + cursor + ". Use the experiment controls to change what happens next.");
 });
-$("stop").onclick = () => append({kind: run.frames[cursor].stopped ? "resume" : "stop"});
+$("pause-meeting").onclick = $("stop").onclick = () => append({kind: run.frames[cursor].stopped ? "resume" : "stop"});
 $("signal").onchange = $("topic").onchange = () => controls(run.frames[cursor]);
 $("observe").onclick = () => append({kind: "encounter", topic: $("topic").value, signal: $("signal").value});
 $("share").onclick = () => append({kind: "share", topic: $("topic").value});
@@ -421,5 +442,7 @@ change(async () => {
   for (const [key, [name]] of Object.entries(catalog.topics)) {
     add($("topic"), "option", name).value = key;
   }
-  accept(await api({op: "run", scenario: catalog.weeks.sky, base: null}));
+  setupMeeting();
+  const scenario = location.hash === "#meeting" ? catalog.meeting : catalog.weeks.sky;
+  accept(await api({op: "run", scenario, base: null}));
 });

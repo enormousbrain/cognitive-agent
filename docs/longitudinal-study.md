@@ -12,6 +12,10 @@ contributed, when the state changed and what the kernel ranked. A private
 activity can end without a message. The study makes no claim about subjective
 experience and stores no model reasoning traces.
 
+A second experiment, [Meet Rowan](meet-rowan.md), uses the same clock,
+journal and checkpoint slots to study how private goals can motivate a
+low-risk test before an entity makes a commitment.
+
 ## Try it in five minutes
 
 Run from the repository root with Python 3.11 or later.

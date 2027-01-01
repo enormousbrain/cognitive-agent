@@ -65,11 +65,30 @@ class StudyAPITests(unittest.TestCase):
             with urlopen(self.base + "/study") as response:
                 self.assertEqual(response.headers.get_content_type(), "text/html")
                 html = response.read().decode()
-            for path, mime in (("/study.css", "text/css"), ("/study.js", "application/javascript")):
+            for path, mime in (("/study.css", "text/css"), ("/study.js", "application/javascript"),
+                               ("/meeting.css", "text/css"), ("/meeting.js", "application/javascript")):
                 self.assertIn(path, html)
                 with urlopen(self.base + path) as response:
                     self.assertEqual(response.headers.get_content_type(), mime)
                     self.assertTrue(response.read())
+
+    def test_meeting_checkpoints_bind_outcomes_to_the_actual_check(self):
+        with self.server():
+            journal = self.api()["meeting"]
+            journal["events"].append({"kind": "meeting", "cue": "offer", "allow_detail": False})
+            saved = self.api({"op": "save", "scenario": journal, "slot": "a", "version": 0})
+        with self.server():
+            ref = {"version": saved["version"], "slot": "a"}
+            scene = self.api({"op": "load", "slot": "a"})["run"]["frames"][-1]["meeting"]
+            self.assertEqual(scene["pending"], "record")
+            observed = {"kind": "meeting", "cue": "result", "item": "record",
+                        "allow_detail": False, "outcome": "returned"}
+            journal["events"].append(observed)
+            request = {"op": "run", "base": ref, "scenario": journal}
+            self.assertEqual(self.api(request)["frames"][-1]["meeting"]["pending"], "card")
+            observed["item"] = "reader"
+            self.api(request, status=400)
+            self.assertEqual(self.api({"op": "load", "slot": "a"})["run"]["frames"][-1]["meeting"], scene)
 
     def test_all_presets_have_aligned_controls_and_offline_probes(self):
         with self.server():

@@ -310,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
         assets = {"/study": ("study.html", "text/html"),
+                  "/meeting.css": ("meeting.css", "text/css"),
+                  "/meeting.js": ("meeting.js", "application/javascript"),
                   "/study.css": ("study.css", "text/css"),
                   "/study.js": ("study.js", "application/javascript"),
                   "/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),

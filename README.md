@@ -89,8 +89,18 @@ changing the cognitive engine, see [Conversational faculties](docs/model-adapter
 Open [Longitudinal study](http://127.0.0.1:8765/study) in the running lab.
 See when Lumen forms a private goal, changes its mind, and recalls a promise
 after a restart and a voice change. Branch from a milestone to change the
-experience. Every run includes a comparison with reflection disabled.
+experience. Each week includes a comparison with reflection disabled.
 
 The [experiment guide](docs/longitudinal-study.md) covers the design, a
 reproducible week, local checkpoints and privacy limits. This experiment
 uses synthetic inputs and offline faculties exclusively.
+
+### Can curiosity make an entity more cautious?
+
+[Meet Rowan](http://127.0.0.1:8765/study#meeting) at a simulated puzzle
+workshop. Rowan wants to borrow Lumen’s only optical reader. Change the
+available evidence, future lesson value and permissions. Watch Lumen decide
+whether to check a return record, risk a practice card, keep the reader or
+lend it. Then test what Lumen can actually learn at the next lesson.
+
+See [the experiment and results](docs/meet-rowan.md).
