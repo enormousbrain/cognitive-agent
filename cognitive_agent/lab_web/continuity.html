@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Continuity · Cognitive Lab</title>
+  <link rel="stylesheet" href="/continuity.css">
+  <script type="module" src="/continuity.mjs"></script>
+</head>
+<body>
+<header>
+  <nav class="wrap">
+    <a id="home" href="/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>
+      Cognitive Lab
+    </a>
+    <div><a href="/social">Social development ↗</a><a href="/talk">Talk to Lumen ↗</a></div>
+  </nav>
+</header>
+<main class="wrap">
+  <div class="row heading">
+    <div>
+      <h1>Continuity</h1>
+      <p>One Lumen, two simulated devices. Will it pick up an unfinished conversation without a prompt?</p>
+    </div>
+    <button id="reset" hidden disabled>New trial</button>
+  </div>
+  <p role="alert" id="error" hidden></p>
+  <section class="bar" id="setup" aria-label="Set up a handoff">
+    <div id="controls">
+      <label>First conversation
+        <select id="story">
+          <option value="robot">The wobbly robot</option>
+          <option value="garden">The leaning seedlings</option>
+          <option value="music">The missing beat</option>
+        </select>
+      </label>
+      <label>Return after
+        <select id="days">
+          <option value="1">1 day</option><option value="2">2 days</option>
+          <option value="3" selected>3 days</option><option value="4">4 days</option>
+          <option value="5">5 days</option><option value="6">6 days</option><option value="7">7 days</option>
+        </select>
+      </label>
+      <label>Phone identity
+        <select id="identity">
+          <option value="same">Verified match</option>
+          <option value="familiar">Familiar only</option>
+          <option value="different">Other account</option>
+          <option value="mismatch">Conflicting cues</option>
+        </select>
+      </label>
+      <label>Setting
+        <select id="audience"><option value="private">Private</option><option value="shared">Shared room</option></select>
+      </label>
+      <button class="primary" id="handoff" disabled>Run handoff →</button>
+    </div>
+    <details id="options">
+      <summary>Experiment settings</summary>
+      <div>
+        <label>On the laptop<select id="person"><option value="mira">Mira</option><option value="rowan">Rowan</option><option value="theo">Theo</option></select></label>
+        <label>Temperament<select id="profile"><option value="balanced">Balanced</option><option value="reserved">Reserved</option><option value="bold">Bold</option></select></label>
+        <label>Phone wording<select id="style"><option value="warm">Warm</option><option value="concise">Concise</option></select></label>
+        <label class="check"><input type="checkbox" id="prior"> Use saved social confidence</label>
+        <button id="keep" disabled>Save laptop session</button>
+      </div>
+      <p>Optional social memory changes the starting confidence for this person only. This trial never trains a relationship.</p>
+    </details>
+  </section>
+
+  <div class="devices">
+    <section id="laptop" class="pane">
+      <div class="row">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22"/></svg>Laptop</h2>
+        <span class="date">Day 0</span>
+      </div>
+      <div class="subtitle" id="origin"></div>
+      <div id="opening"></div>
+    </section>
+    <section id="phone" class="pane">
+      <div class="row">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>Phone</h2>
+        <span class="date" id="return-day">Day 3</span>
+      </div>
+      <div class="subtitle" id="recognition"></div>
+      <div class="phone-body">
+        <div id="presence">
+          <svg class="orb" viewBox="0 0 120 120" aria-hidden="true">
+            <defs><radialGradient id="halo"><stop stop-color="#8deed5" stop-opacity=".23"/><stop offset="1" stop-color="#8deed5" stop-opacity="0"/></radialGradient></defs>
+            <circle cx="60" cy="60" r="59" fill="url(#halo)" stroke="none"/>
+            <g transform="translate(60,60)"><ellipse rx="35" ry="23"/><ellipse rx="35" ry="23" transform="rotate(60)"/><ellipse rx="35" ry="23" transform="rotate(120)"/><circle r="7" fill="currentColor"/></g>
+          </svg>
+          <h3 id="phone-title"></h3>
+          <p id="phone-note"></p>
+          <div id="progress" hidden><span></span></div>
+        </div>
+        <div id="dialogue" aria-live="polite"></div>
+        <div id="actions"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="observer pane" aria-label="Decision observer">
+    <div class="row">
+      <h2>Decision observer</h2>
+      <span id="badge"></span>
+    </div>
+    <p id="reason" role="status"></p>
+    <div id="signals"></div>
+    <div id="comparison" hidden>
+      <p id="compare-note"></p>
+      <div id="week"></div>
+    </div>
+    <details id="breakdown" hidden>
+      <summary>How Lumen decided</summary>
+      <div id="terms"></div>
+    </details>
+  </section>
+  <div class="foot">
+    <p id="saved"></p>
+    <div><button class="plain" id="reload">Reload trial</button><button class="plain" id="revoke" hidden>Revoke recall</button></div>
+  </div>
+  <details class="help">
+    <summary>What’s being simulated?</summary>
+    <p>Each trial uses one synthetic person, an unfinished project and a second device. Running a handoff allows a single unprompted question after a private, verified return. No new human message is added. Only silence after the return counts toward the pause.</p>
+    <p>Change the return time or temperament to see when Lumen lets the moment pass. Try a familiar voice without verification, a different account or a shared room. The phone must keep the topic private until the correct person is verified in private.</p>
+    <p>Identity signals and dialogue are scripted. The existing initiative policy decides whether and when to ask. No real authentication, biometrics, device sync, microphone, external model or background messages are involved. A saved trial can be reopened here. Starting a new trial erases it.</p>
+  </details>
+</main>
+<dialog id="erase">
+  <h2>Start a new trial?</h2>
+  <p>This clears the saved episode on both simulated devices. Social memory stays intact.</p>
+  <form method="dialog"><button>Cancel</button><button class="primary" value="yes">New trial</button></form>
+</dialog>
+</body>
+</html>

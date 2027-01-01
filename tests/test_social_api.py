@@ -22,7 +22,7 @@ ASK = dict(at=14, done=16, initiative="Robotics", quiet=12, traits=PRESETS["bold
 RESPONSE = dict(at=20, done=22, message="Great question!", reply="Thanks.", cut=False)
 
 
-class SocialAPITests(unittest.TestCase):
+class LabAPI(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -60,6 +60,42 @@ class SocialAPITests(unittest.TestCase):
         finally:
             conn.close()
 
+
+class ContinuityAPITests(LabAPI):
+    def test_continuity_handoff_survives_restart_and_rejects_stale_decisions(self):
+        endpoint = "/api/continuity-memory"
+        journal = dict(version=1, person="mira", story="robot", profile="balanced", adjustment=0, events=[])
+        trial = dict(op="continuity", journal=journal, event=None)
+        with self.server():
+            for path in ("/", "/talk", "/social"):
+                self.assertIn(b'href="/continuity"', self.request(path=path))
+            for path in ("/continuity", "/continuity.css", "/continuity.mjs",
+                         "/continuity-store.mjs", "/handoff-clock.mjs"):
+                self.assertTrue(self.request(path=path))
+            self.request({"op": "load"}, endpoint, 403, Origin="https://example.invalid")
+            self.assertEqual(self.request(trial)["phase"], "opening")
+            self.assertFalse(self.database.exists())
+            self.request(dict(op="save", revision=0, journal=journal), endpoint)
+        with self.server():
+            saved = self.request({"op": "load"}, endpoint)
+            self.assertEqual(saved["journal"], journal)
+            events = [["arrive", 3, "mira", "verified", "private", "warm"], ["check", 1, 6], ["check", 1, 14]]
+            for event, phase in zip(events, ("ready", "waiting", "asked"), strict=True):
+                view = self.request(dict(trial, event=event))
+                self.assertEqual(view["phase"], phase)
+                journal["events"].append(event)
+                write = dict(op="save", revision=saved["revision"], journal=journal)
+                saved = self.request(write, endpoint)
+                self.request(write, endpoint, 409)
+            self.assertIn("wider feet", view["phone"]["question"])
+            self.request(dict(trial, event=events[-1]), status=400)
+        with self.server():
+            restored = self.request({"op": "load"}, endpoint)
+            self.assertEqual(self.request(dict(trial, journal=restored["journal"])), view)
+            self.assertIsNone(self.request({"op": "load"}, DB)["memory"])
+
+
+class SocialAPITests(LabAPI):
     def test_routes_and_protection(self):
         with self.server():
             for path in ("/", "/study", "/talk"):

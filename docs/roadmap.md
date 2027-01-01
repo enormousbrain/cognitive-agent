@@ -56,6 +56,10 @@ Measure acknowledgement/correction accuracy, time from interruption to silence, 
 
 ## 5 — Shared entity service and handoff
 
+The [Continuity experiment](continuity.md) exercises one synthetic episode
+across two simulated devices. It tests permission, silence and stale updates.
+Real identity verification and transport between clients remain open.
+
 Expose authenticated load/create/attach, observation ingestion, advance, action proposal and snapshot endpoints. Integrate with existing entity service and storage, not a disconnected parallel production identity. Define session leases, scope, revision conflict handling, transactional outbox and authorized adapters. Migrate one test entity first, then add opt-in handoff across browser and physical voice clients. Deployments and databases require separate review.
 
 Acceptance: start a conversation on one device, resume on another with the same name, goals, anticipation and authorized history; interruption cancels stale output across devices; connection loss/reattach does not erase state; expired leases cannot speak; unauthorized cross-entity reads fail.

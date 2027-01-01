@@ -82,6 +82,20 @@ class PreviewTests(unittest.TestCase):
             draft.assert_not_called()
             self.stream.assert_not_called()
 
+    def test_continuity_replays_without_server_storage_or_provider_credentials(self):
+        journal = dict(version=1, person="mira", story="robot", profile="balanced", adjustment=0,
+                       events=[["arrive", 3, "mira", "verified", "private", "warm"]])
+        data = dict(op="continuity", journal=journal, event=["check", 1, 14])
+        with patch.object(talk, "propose_question") as draft:
+            result = self.request(data, **{"x-vercel-oidc-token": "token-marker"})
+            self.assertEqual(result["phase"], "asked")
+            self.assertEqual(self.request(data), result)
+            self.assertIsNone(self.request(dict(data, event=None))["phone"]["question"])
+            self.request(dict(data, generate=True), status=400)
+            self.request({"op": "load"}, path="/api/continuity-memory", status=404)
+            draft.assert_not_called()
+            self.stream.assert_not_called()
+
     def test_feedback_comparison_works_with_or_without_gateway(self):
         trial = {"op": "reactions", "traits": self.request()["profiles"]["balanced"], "quiet": 12}
         with patch.object(talk, "propose_question") as draft:
@@ -157,10 +171,11 @@ class PackageTests(unittest.TestCase):
             subprocess.run(command, check=True)
             assets = {"public/" + name for name in (
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+                "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-                "study", "study_probes", "meeting", "loan", "social", "social_api")}
+                "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
             config = json.loads((dest / "vercel.json").read_text())
@@ -168,6 +183,7 @@ class PackageTests(unittest.TestCase):
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
             expected["/social"] = "/social.html"
+            expected["/continuity"] = "/continuity.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
                              for name in set(talk.MODULES) | {"chimera/chimera.wasm",
                               "chimera/cmudict.txt", "chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}})

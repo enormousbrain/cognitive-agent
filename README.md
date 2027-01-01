@@ -98,6 +98,15 @@ or social confidence to see who asks, waits or keeps a question private.
 Use **Feedback** to compare encouragement, a neutral reply, an interruption
 and a request for quiet. Enable **Initiative** to try one profile live.
 
+### Will Lumen pick up an unfinished conversation?
+
+Open [Continuity](http://127.0.0.1:8765/continuity). Mira is trying wider
+feet on a wobbly robot. Run the handoff from a simulated laptop to a phone
+three days later and wait for Lumen to decide whether to ask about it.
+Compare all seven return days, try a different account or move to a shared
+room. The [experiment guide](docs/continuity.md) covers identity checks,
+saved trials and how social confidence changes the decision.
+
 ### How does Lumen change with different people?
 
 Open [Social development](http://127.0.0.1:8765/social) to compare 30 days
