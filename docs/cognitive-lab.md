@@ -59,3 +59,46 @@ HTTP assets and invalid request handling.
 Browser automation was attempted, but the installed Chromium launcher
 points to a missing executable; interactive rendering and browser-level
 behavior are not verified in this environment.
+
+## Decision inspector (increment 2)
+
+Select any event in the journal (or scrub the replay cursor) to inspect the
+exact preceding and resulting arbitration frames. The lab returns a
+structured decision record derived from the real reducer and ranker:
+command and journal step, clock, revision and cause, signal changes, belief
+metrics, expectation transitions, active goal, stop and safety flags, goal
+scores and eligibility before/after, score-term deltas, runner-up and margin.
+The initial step has no preceding frame. A host gate may change selection
+without changing the reducer revision; the journal step disambiguates this.
+The inspector describes a **proposal**, not an executed action or an LLM's
+private reasoning. No language model is involved.
+
+Records are regenerated from the selected journal prefix; no second
+persistent ledger or duplicated decision model is introduced. Existing
+version-1 exports remain compatible. Branching discards the old future as
+before, so save a scenario first if comparing alternatives.
+
+### Later, not implemented now
+
+- Explicit model adapter decision records: model/version, authorized context
+  references (not indiscriminate raw prompts), candidate structured actions,
+  stated brief justification and uncertainty, validation and host approval,
+  action delivery and measured outcome. Keep model-reported explanations
+  distinct from verified causal evidence; never depend on hidden chain of thought.
+- Durable scoped decision ledger, retention/redaction, version-pinned replay,
+  separate exact recorded-output replay versus fresh model resampling.
+- Side-by-side counterfactual branches and model comparisons; separate
+  exploration from production state and always preserve governance.
+- Optional heartbeat, sleep/wake consolidation, specialized faculties, and
+  richer memory only after measurements justify the complexity.
+
+Historical design context includes persistent Markdown cognitive state,
+timestamped decision records, heartbeat, and inspection hooks; existing
+entity and robotic experience-recording patterns motivate causal inspection.
+A previously working interactive predecessor is recalled but not identified
+in the available project inventory. Do not claim source parity or import
+unverified/private code; revisit if the original artifact is recovered.
+
+Increment 2 verification: Python 3.12 unittest suite — 36 tests passed
+(four additional decision-inspection tests); JavaScript syntax check passed.
+Browser appearance and interactive behavior still require manual verification.

@@ -29,6 +29,60 @@ def index(value, maximum):
     return value
 
 
+def decision_frame(state, governance):
+    """Capture only the observable inputs/outputs needed for decision inspection."""
+    rows = rank(state, governance)
+    return {
+        "time": state["time"], "revision": state["revision"],
+        "cause": state["last_cause"],
+        "selected": next((r["goal_id"] for r in rows if r["eligible"] and r["score"] > 0), None),
+        "rank": rows,
+        "signals": {**state["drives"], **state["affect"]},
+        "belief": belief_metrics(state["beliefs"].get("synthetic-claim", {"groups": {}})),
+        "expectations": {k: e["status"] for k, e in state["expectations"].items()},
+        "anticipation": anticipation(state),
+        "safety_clear": governance.safety_clear,
+        "stopped": state["stopped"],
+        "active_goal_id": state["active_goal_id"],
+    }
+
+
+def decision_record(previous, current, command, step):
+    """Explain rank changes using actual score terms, never an invented rationale."""
+    old_rows = {r["goal_id"]: r for r in previous["rank"]} if previous else {}
+    changes = []
+    for row in current["rank"]:
+        old = old_rows.get(row["goal_id"])
+        changes.append({
+            "goal_id": row["goal_id"],
+            "before": old["score"] if old else None,
+            "after": row["score"],
+            "eligible_before": old["eligible"] if old else None,
+            "eligible_after": row["eligible"],
+            "reasons_before": old["reasons"] if old else [],
+            "reasons_after": row["reasons"],
+            "terms": {k: {"before": old["components"][k] if old else None, "after": v,
+                          "delta": v - old["components"][k] if old else None}
+                      for k, v in row["components"].items()},
+        })
+    eligible = [r for r in current["rank"] if r["eligible"]]
+    positive = [r for r in eligible if r["score"] > 0]
+    winner = positive[0] if positive else None
+    alternative = eligible[1] if winner and len(eligible) > 1 else None
+    return {
+        "step": step, "command": command, "previous": previous, "current": current,
+        "goals": changes,
+        "selection": {
+            "rule": "highest_positive_eligible_score" if winner else
+                    "no_positive_eligible_score" if eligible else "all_goals_blocked",
+            "winner": winner["goal_id"] if winner else None,
+            "alternative": alternative["goal_id"] if alternative else None,
+            "margin": winner["score"] - alternative["score"] if alternative else None,
+            "tie_break": bool(alternative and winner["score"] == alternative["score"]),
+        },
+    }
+
+
 def evaluate(scenario):
     """Replay the entire bounded journal, returning compact chart samples and state."""
     fields(scenario, ("version", "commands"))
@@ -40,10 +94,12 @@ def evaluate(scenario):
     state = initial_state(PROFILE, 0, GOALS)
     gov = Governance(CAPABILITIES, False, True, True, True)
     timeline = []
+    previous = None
+    current = decision_frame(state, gov)
 
     def capture(label):
-        rows = rank(state, gov)
-        selected = next((r["goal_id"] for r in rows if r["eligible"] and r["score"] > 0), None)
+        rows = current["rank"]
+        selected = current["selected"]
         timeline.append({"time": state["time"], "label": label, "selected": selected,
                          "scores": {r["goal_id"]: r["score"] for r in rows},
                          "affect": dict(state["affect"]), "drives": dict(state["drives"]),
@@ -125,13 +181,15 @@ def evaluate(scenario):
         if data is not None:
             state = observe(PROFILE, state, {"id": f"event-{i}", "entity_id": PROFILE.entity_id,
                                             "at": state["time"], "kind": kind, "data": data})
+        previous, current = current, decision_frame(state, gov)
         capture(label)
 
-    rows = rank(state, gov)
+    rows = current["rank"]
     return {"state": state, "rank": rows, "selected": timeline[-1]["selected"],
             "belief": belief_metrics(state["beliefs"].get("synthetic-claim", {"groups": {}})),
             "anticipation": anticipation(state), "timeline": timeline,
-            "safety_clear": gov.safety_clear, "profile": asdict(PROFILE)}
+            "safety_clear": gov.safety_clear, "profile": asdict(PROFILE),
+            "decision": decision_record(previous, current, commands[-1] if commands else None, len(commands))}
 
 
 class Handler(BaseHTTPRequestHandler):

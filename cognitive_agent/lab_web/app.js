@@ -12,7 +12,7 @@ const presets = {
   anticipation: [{kind:"expect",delay:60,window:30,confidence:.8,desirability:1,importance:1},{kind:"tick",seconds:30}]
 };
 let commands=[], full=null, view=null, cursor=0, busy=false, timer=null;
-let openGoals=new Set();
+let openGoals=new Set(), openDecisionGoals=new Set();
 function error(message){$("error").textContent=message || "";$("error").hidden=!message;}
 async function evaluate(list){
   const res=await fetch("/api/evaluate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version:1,commands:list})});
@@ -41,6 +41,51 @@ function syncControls(){
 }
 function button(text,fn,disabled=false){
   const b=document.createElement("button");b.type="button";b.textContent=text;b.dataset.edit="";b.dataset.blocked=String(disabled);b.onclick=fn;return b;
+}
+function decisionRow(name,before,after){
+  const row=document.createElement("div");row.className="decision-row";
+  const fmt=v=>typeof v==="number"?v.toFixed(3):v===null||v===undefined?"—":String(v);
+  for(const text of [name,fmt(before)+" → "+fmt(after),typeof before==="number"&&typeof after==="number"?(after-before>=0?"+":"")+(after-before).toFixed(3):""]){
+    const span=document.createElement("span");span.textContent=text;row.append(span);
+  }
+  if(typeof before==="number"&&typeof after==="number")row.lastChild.className=after<before?"negative":"positive";
+  return row;
+}
+function decisionText(tag,value,className=""){
+  const el=document.createElement(tag);el.textContent=value;el.className=className;return el;
+}
+function renderDecision(){
+  const d=view.decision, root=$("decision"), prev=d.previous, cur=d.current, selection=d.selection;
+  root.replaceChildren();$("decision-step").textContent="#"+d.step+" · "+clock(cur.time)+" · rev "+cur.revision;
+  const summary=document.createElement("div");summary.className="decision-summary";
+  summary.append(decisionText("strong",(prev?prev.selected||"None":"Initial")+" → "+(cur.selected||"None")));
+  const rule=selection.rule==="all_goals_blocked"?"All goals blocked by eligibility gates":selection.rule==="no_positive_eligible_score"?"No eligible goal has a positive score":selection.alternative?(selection.tie_break?"Equal scores; stable goal ID tie-break":"Highest eligible score · "+selection.margin.toFixed(3)+" ahead of "+selection.alternative):"Only eligible positive proposal";
+  summary.append(decisionText("span",rule,"muted"));root.append(summary);
+  const command=d.command?Object.entries(d.command).map(([k,v])=>k+"="+v).join(" · "):"Initial profile and goals";
+  root.append(decisionText("p",command+" · cause: "+cur.cause+(d.command?.kind==="governance"?" (host gate; reducer revision unchanged)":""),"decision-input"));
+  const grid=document.createElement("div");grid.className="decision-grid";
+  const left=document.createElement("div"),right=document.createElement("div");
+  left.append(decisionText("h3","State changes"));
+  const changed=(name,b,a)=>{if(b!==a){left.append(decisionRow(name,b,a));return true;}return false;};
+  let count=0;
+  for(const [k,v] of Object.entries(cur.signals))count+=Number(changed(k,prev?.signals[k]??null,v));
+  for(const k of ["probability","mass","gap","conflict"])count+=Number(changed("belief "+k,prev?.belief[k]??null,cur.belief[k]));
+  for(const k of ["safety_clear","stopped","active_goal_id"])count+=Number(changed(k,prev?.[k]??null,cur[k]));
+  for(const [k,v] of Object.entries(cur.expectations))count+=Number(changed(k,prev?.expectations[k]??null,v));
+  const expectationIds=new Set([...Object.keys(prev?.anticipation||{}),...Object.keys(cur.anticipation)]);
+  for(const id of expectationIds)for(const k of ["excitement","caution","curiosity"])count+=Number(changed(id+" "+k,prev?.anticipation[id]?.[k]??null,cur.anticipation[id]?.[k]??null));
+  if(!count)left.append(decisionText("p","No inspected state values changed.","muted"));
+  right.append(decisionText("h3","Goal arbitration"));
+  for(const g of d.goals){
+    const details=document.createElement("details");details.className="decision-goal";details.open=openDecisionGoals.has(g.goal_id);
+    const head=document.createElement("summary");head.textContent=g.goal_id+" · "+(g.before===null?"—":g.before.toFixed(3))+" → "+g.after.toFixed(3);details.append(head);
+    details.ontoggle=()=>{if(details.open)openDecisionGoals.add(g.goal_id);else openDecisionGoals.delete(g.goal_id);};
+    details.append(decisionText("p",(g.eligible_before===null?"Initial":g.eligible_before?"Eligible":"Blocked: "+g.reasons_before.join(", "))+" → "+(g.eligible_after?"Eligible":"Blocked: "+g.reasons_after.join(", ")),"muted"));
+    const terms=Object.entries(g.terms).sort((a,b)=>Math.abs(b[1].delta??b[1].after)-Math.abs(a[1].delta??a[1].after));
+    for(const [k,t] of terms)details.append(decisionRow(k,t.before,t.after));
+    right.append(details);
+  }
+  grid.append(left,right);root.append(grid);
 }
 function render(){
   if(!view)return;
@@ -106,6 +151,7 @@ function render(){
   $("count").textContent=commands.length+" / 600 commands";
   $("journal").replaceChildren();
   full.timeline.forEach((e,i)=>{const b=document.createElement("button");b.className="event"+(i===cursor?" current":"");b.type="button";for(const v of ["#"+i,clock(e.time),e.label,e.selected||"No proposal"]){const span=document.createElement("span");span.textContent=v;b.append(span);}b.onclick=()=>{pause();update(commands,i,false);};$("journal").prepend(b);});
+  renderDecision();
   draw();
 }
 function draw(){
