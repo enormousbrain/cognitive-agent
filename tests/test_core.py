@@ -127,9 +127,65 @@ class CoreTest(unittest.TestCase):
         self.apply(expectation())
         self.apply(expectation("second"))
         self.apply(event("cancel", "resolve", {"id":"expectation","outcome":"cancelled"}, 2))
-        self.apply(event("miss", "resolve", {"id":"second","outcome":"contradicted"}, 100))
+        self.apply(event("miss", "resolve", {"id":"second","outcome":"contradicted","covered":True}, 100))
         self.assertEqual(self.s["expectations"]["expectation"]["status"], "cancelled")
         self.assertEqual(self.s["expectations"]["second"]["prediction_error"], -.75)
+
+    def test_negative_expectation_needs_explicit_coverage(self):
+        self.apply(expectation())
+        at = advance(self.profile, self.s, 100)
+        for covered in (None, False, 1):
+            data = {"id":"expectation","outcome":"contradicted"}
+            if covered is not None:
+                data["covered"] = covered
+            with self.assertRaises(ValueError):
+                observe(self.profile, at, event("miss", "resolve", data, 100))
+        verified = observe(self.profile, at, event("checked", "resolve",
+                           {"id":"expectation","outcome":"contradicted","covered":True}, 100))
+        self.assertTrue(verified["expectations"]["expectation"]["covered"])
+        self.assertEqual(verified["beliefs"], {})
+
+    def test_novelty_is_topic_specific_and_habituates(self):
+        s = initial_state(self.profile, 0, (
+            Goal("alpha", "investigate", .15, "alpha"),
+            Goal("beta", "investigate", .15, "beta"),
+        ))
+        self.assertEqual(rank(s, ALLOW)[0]["goal_id"], "alpha")
+        data = {"topic":"beta", "novelty":1, "relevance":1}
+        once = observe(self.profile, s, event("novel", "stimulus", data))
+        self.assertEqual(rank(once, ALLOW)[0]["goal_id"], "beta")
+        twice = observe(self.profile, once, event("repeat", "stimulus", data))
+        self.assertEqual(once["topics"]["beta"]["salience"], twice["topics"]["beta"]["salience"])
+        self.assertLess(twice["affect"]["interest"] - once["affect"]["interest"],
+                        once["affect"]["interest"] - s["affect"]["interest"])
+        self.assertAlmostEqual(advance(self.profile, twice, 120)["topics"]["beta"]["salience"], .4)
+        # Topic salience is deterministic across differently sized clock steps.
+        direct = advance(self.profile, twice, 240)
+        stepped = advance(self.profile, advance(self.profile, twice, 120), 240)
+        self.assertEqual(direct["topics"], stepped["topics"])
+
+    def test_active_goal_switch_cost_and_stop_latch(self):
+        self.apply(event("start", "goal_started", {"goal_id":"routine"}))
+        rows = {r["goal_id"]:r for r in rank(self.s, ALLOW)}
+        self.assertEqual(rows["routine"]["components"]["switching"], 0)
+        self.assertEqual(rows["investigate"]["components"]["switching"], -.08)
+        self.apply(event("stop", "stop", {}))
+        self.assertTrue(self.s["stopped"])
+        self.assertIsNone(self.s["active_goal_id"])
+        self.assertFalse(any(r["eligible"] for r in rank(self.s, ALLOW)))
+        with self.assertRaises(ValueError):
+            self.apply(event("start2", "goal_started", {"goal_id":"routine"}))
+        self.apply(event("resume", "resume", {}))
+        self.assertFalse(self.s["stopped"])
+        self.assertFalse(any(r["eligible"] for r in rank(self.s, Governance())))
+        self.assertTrue(any(r["eligible"] for r in rank(self.s, ALLOW)))
+
+    def test_older_snapshot_without_additive_fields_remains_readable(self):
+        for key in ("topics", "stopped", "active_goal_id"):
+            del self.s[key]
+        self.assertTrue(any(r["eligible"] for r in rank(self.s, ALLOW)))
+        self.apply(event("s", "stimulus", {"topic":"sample-claim", "novelty":.5, "relevance":1}))
+        self.assertEqual(self.s["topics"]["sample-claim"]["count"], 1)
 
     def test_decay_step_invariance_and_bounds(self):
         for i in range(50):
@@ -239,6 +295,25 @@ class StoreTest(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             db.execute("DROP TRIGGER fail_write")
         self.assertEqual(self.runtime.ingest("sample", evidence("one","s"), 0)["state"]["revision"], 1)
+
+    def test_stop_and_identity_survive_restart_and_revalidation(self):
+        proposal = self.runtime.propose("sample", ALLOW)
+        self.assertTrue(self.runtime.revalidate("sample", proposal, ALLOW))
+        self.assertFalse(self.runtime.revalidate("sample", proposal, Governance()))
+        self.runtime.ingest("sample", event("stop", "stop", {}), 0)
+        restarted = Runtime(self.path, self.clock)
+        self.assertEqual(restarted.snapshot("sample")["profile"]["name"], "Sample")
+        self.assertTrue(restarted.snapshot("sample")["state"]["stopped"])
+        self.assertIsNone(restarted.propose("sample", ALLOW))
+        self.assertFalse(restarted.revalidate("sample", proposal, ALLOW))
+        restarted.ingest("sample", event("resume", "resume", {}), 1)
+        self.assertFalse(restarted.revalidate("sample", proposal, ALLOW))
+        self.assertIsNone(restarted.propose("sample", Governance()))
+        self.assertIsNotNone(restarted.propose("sample", ALLOW))
+
+    def test_nonpositive_goal_is_not_proposed(self):
+        self.runtime.create(Profile("costly", "Costly"), [Goal("expensive", "routine", .05, cost=1)])
+        self.assertIsNone(self.runtime.propose("costly", ALLOW))
 
     def test_clock_resume_and_proposal(self):
         self.runtime.ingest("sample", expectation(), 0)

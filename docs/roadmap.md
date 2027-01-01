@@ -15,6 +15,9 @@ Audit exact existing APIs, schemas, tests, licenses, live migration status and d
 
 ## 1 — Durable identity and deterministic core
 
+Local implementation: the offline Python reducers and transactional SQLite
+reference store are runnable. See [Reference core](reference-core.md) for
+verified tests, actual interfaces, and the remaining production boundaries.
 Proposed implementation: Python standard-library reference core first, based on existing Python state reducers; JSON contracts for JS and other clients. Confirm language and packaging before implementation. Define versioned profile/state/event, pure reducer, explicit clock, baseline settings, isolated in-memory store and conformance fixtures. Add transactional persistent storage adapter after reviewing existing Supabase schema/RLS; avoid a second competing source of truth.
 
 Identity is canonical configuration, not a search result or generated memory. A name, traits and stable entity ID must survive model swaps, process restart, device handoff and context truncation; a missing profile should return an explicit unavailable state, never invent a replacement identity. A deliberate rename is an authenticated configuration change with an audit trail. Store profile separately from mutable beliefs and affect. Persist acknowledged updates atomically with revision and event IDs. Legacy migration must be idempotent and reversible, keep original IDs and preserve privacy scopes.
@@ -22,6 +25,11 @@ Identity is canonical configuration, not a search result or generated memory. A 
 Acceptance: snapshot/load yields identical core state; restart recovers canonical name and commitments; a different entity sees no inherited data; duplicate events are no-ops; simulated elapsed time is deterministic; output explanations identify cause and revision. Test failed writes and concurrent/stale clients. No production change before migration tests pass.
 
 ## 2 — Evidence, curiosity and anticipation
+
+Local implementation: evidence grouping, posterior confidence and uncertainty,
+topic salience/habituation, timed expectation outcomes, initial goal-switch
+penalty and persistent stop are implemented and tested. Calibration, a richer
+event ledger and the lab remain next increments.
 
 Add evidence provenance, correlated-source groups, confidence and uncertainty, topic-specific information gaps, habituation and information-value scoring. Add explicit event/window expectations and outcomes; preserve any legacy anticipation scalar as aggregate feature, not evidence of an outstanding expectation. Connect surprise, satisfaction, frustration and curiosity to goal scores; update affect from goal progress. Add decay, switching hysteresis, eligibility and governance enforcement.
 
@@ -54,4 +62,4 @@ Integrate high-level action proposals for robotics while retaining independent s
 
 ## Non-goals and status
 
-This is a proposed design, not an implemented runtime or a live migration. No claim of consciousness; emotion variables are control signals. No optimization for retention, dependency, or replacing human relationships. No public exposure of personal memory, deployment credentials or raw transcripts.
+The first offline reference core exists; the shared production service is still a proposed design, not a live migration. No claim of consciousness; emotion variables are control signals. No optimization for retention, dependency, or replacing human relationships. No public exposure of personal memory, deployment credentials or raw transcripts.

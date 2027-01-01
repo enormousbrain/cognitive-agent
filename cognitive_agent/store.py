@@ -85,7 +85,17 @@ class Runtime:
 
     def propose(self, entity_id, governance):
         rows = rank(self.snapshot(entity_id)["state"], governance)
-        return next((r for r in rows if r["eligible"]), None)
+        return next((r for r in rows if r["eligible"] and r["score"] > 0), None)
+
+    def revalidate(self, entity_id, proposal, governance):
+        """Check a proposal against current state and freshly supplied host grants.
+
+        This is a read-time check, not an atomic dispatch or an execution lease.
+        The host must advance its clock and enforce authorization at dispatch.
+        """
+        if not isinstance(proposal, dict) or proposal.get("entity_id") != entity_id:
+            return False
+        return proposal == self.propose(entity_id, governance)
 
 
 class _Connection(sqlite3.Connection):

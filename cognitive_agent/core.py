@@ -99,8 +99,8 @@ def initial_state(profile: Profile, now: int, goals=()):
         "time": now, "drives": {"curiosity": profile.curiosity, "energy": profile.energy},
         "affect": dict.fromkeys(AFFECT, 0.0),
         "goals": {g.id: {**asdict(g), "progress": 0.0} for g in goals},
-        "beliefs": {}, "expectations": {}, "receipts": {},
-        "last_cause": "created",
+        "beliefs": {}, "expectations": {}, "receipts": {}, "topics": {},
+        "stopped": False, "active_goal_id": None, "last_cause": "created",
     }
 
 
@@ -122,6 +122,10 @@ def _advance(profile, s, now):
         s["drives"][key] = baseline + (s["drives"][key] - baseline) * 2 ** (-dt / 900)
     for key in AFFECT:
         s["affect"][key] *= 2 ** (-dt / 120)
+    # Topic-local salience shares the affect time constant. The count stays
+    # durable so repeated observations cannot regain novelty on a restart.
+    for topic in s.get("topics", {}).values():
+        topic["salience"] *= 2 ** (-dt / 120)
     for e in s["expectations"].values():
         if e["status"] == "pending" and now > e["end"]:
             e.update(status="expired", resolved_at=e["end"] + 1)
@@ -182,7 +186,18 @@ def observe(profile, state, event):
     _advance(profile, s, event["at"])
     d = event["data"]
     kind = event["kind"]
-    if kind == "evidence":
+    if kind == "stimulus":
+        _fields(d, ("topic", "novelty", "relevance"))
+        topic = identifier(d["topic"])
+        novelty, relevance = unit(d["novelty"]), unit(d["relevance"])
+        item = s.setdefault("topics", {}).setdefault(topic, {"count": 0, "salience": 0.0})
+        # Geometric habituation bounds total reward even with a burst of repeats.
+        strength = novelty * relevance * 0.5 ** item["count"]
+        item["count"] += 1
+        item["salience"] = max(item["salience"], .8 * strength)
+        s["drives"]["curiosity"] = clamp(s["drives"]["curiosity"] + .18 * strength)
+        impulse(s, interest=.25 * strength, surprise=.12 * strength)
+    elif kind == "evidence":
         _fields(d, ("topic", "source", "group", "supports", "quality"))
         topic = identifier(d["topic"])
         source = identifier(d["source"])
@@ -211,6 +226,10 @@ def observe(profile, state, event):
         impulse(s, surprise=.35 * novelty * surprise, interest=.25 * novelty - .4 * learned,
                 uncertainty=.4 * (after["gap"] - before["gap"]),
                 satisfaction=.4 * learned)
+        if change:
+            item = s.setdefault("topics", {}).setdefault(topic, {"count": 0, "salience": 0.0})
+            renewed = novelty * surprise if surprise > .65 else 0.0
+            item["salience"] = clamp(item["salience"] * (1 - learned) + .6 * renewed)
     elif kind == "expect":
         _fields(d, ("id", "prediction", "start", "end", "confidence", "desirability", "importance"), ("goal_id",))
         key = identifier(d["id"])
@@ -223,7 +242,11 @@ def observe(profile, state, event):
             raise ValueError("unknown goal")
         s["expectations"][key] = {**d, "created": s["time"], "status": "pending"}
     elif kind == "resolve":
-        _fields(d, ("id", "outcome"))
+        _fields(d, ("id", "outcome"), ("covered",))
+        if "covered" in d and type(d["covered"]) is not bool:
+            raise ValueError("coverage must be boolean")
+        if d["outcome"] == "contradicted" and d.get("covered") is not True:
+            raise ValueError("contradiction requires explicit verified coverage")
         e = s["expectations"].get(identifier(d["id"]))
         outcome = d["outcome"]
         if not e or e["status"] != "pending" or outcome not in ("fulfilled", "contradicted", "cancelled"):
@@ -231,6 +254,8 @@ def observe(profile, state, event):
         if outcome != "cancelled" and not e["start"] <= s["time"] <= e["end"]:
             raise ValueError("resolution outside observation window")
         e.update(status=outcome, resolved_at=s["time"])
+        if "covered" in d:
+            e["covered"] = d["covered"]
         if outcome != "cancelled":
             actual = float(outcome == "fulfilled")
             error = actual - e["confidence"]
@@ -240,6 +265,22 @@ def observe(profile, state, event):
             impulse(s, surprise=.4 * abs(error) * importance,
                     satisfaction=.3 * valence * importance,
                     frustration=.3 * (1-valence) * importance)
+    elif kind == "goal_started":
+        _fields(d, ("goal_id",))
+        key = identifier(d["goal_id"])
+        g = s["goals"].get(key)
+        # A host-confirmed start is a fact, not permission to dispatch.
+        if s.get("stopped", False) or g is None or g["progress"] >= 1:
+            raise ValueError("cannot start blocked or completed goal")
+        s["active_goal_id"] = key
+    elif kind == "stop":
+        _fields(d, ())
+        s["stopped"] = True
+        s["active_goal_id"] = None
+    elif kind == "resume":
+        _fields(d, ())
+        # Only an explicit host-confirmed signal clears the durable latch.
+        s["stopped"] = False
     elif kind == "progress":
         _fields(d, ("goal_id", "progress"))
         g = s["goals"].get(identifier(d["goal_id"]))
@@ -248,6 +289,8 @@ def observe(profile, state, event):
         value = unit(d["progress"])
         change = value - g["progress"]
         g["progress"] = value
+        if value >= 1 and s.get("active_goal_id") == d["goal_id"]:
+            s["active_goal_id"] = None
         s["drives"]["energy"] = clamp(s["drives"]["energy"] - .1 * abs(change) * g["cost"])
         impulse(s, satisfaction=.35 * max(0, change), frustration=.35 * max(0, -change))
     else:
@@ -281,7 +324,7 @@ def rank(state, governance: Governance):
     rows = []
     for key, g in state["goals"].items():
         reason = []
-        if governance.stop: reason.append("stop")
+        if governance.stop or state.get("stopped", False): reason.append("stop")
         if not governance.safety_clear: reason.append("safety")
         if not governance.privacy_clear: reason.append("privacy")
         if not governance.wellbeing_clear: reason.append("wellbeing")
@@ -298,6 +341,7 @@ def rank(state, governance: Governance):
             "affect": (.25 * state["affect"]["interest"] + .15 * state["affect"]["surprise"]
                        + .12 * state["affect"]["uncertainty"] - .08 * state["affect"]["frustration"])
                       * gap * g["relevance"],
+            "novelty": .20 * state.get("topics", {}).get(topic, {}).get("salience", 0.0) * g["relevance"],
             "anticipation": .3 * max((v["excitement"] + .5*v["curiosity"] for v in linked), default=0),
             "caution": -.2 * max((v["caution"] for v in linked), default=0),
         }
@@ -305,4 +349,9 @@ def rank(state, governance: Governance):
                      "components": components, "eligible": not reason, "reasons": reason,
                      "entity_id": state["entity_id"], "revision": state["revision"],
                      "cause": state["last_cause"]})
+    active = state.get("active_goal_id")
+    incumbent = any(r["goal_id"] == active and r["eligible"] and r["score"] > 0 for r in rows)
+    for row in rows:
+        row["components"]["switching"] = -.08 if incumbent and row["goal_id"] != active else 0.0
+        row["score"] += row["components"]["switching"]
     return sorted(rows, key=lambda r: (not r["eligible"], -r["score"], r["goal_id"]))

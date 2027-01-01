@@ -34,7 +34,9 @@ python -m unittest discover -s tests -v
   event ID reuse is rejected. A nonduplicate mutation requires a matching revision.
 - `rank(state, governance)` returns score components, eligibility reasons,
   revision and last cause. `propose` returns the highest eligible recommendation
-  or None. The local host supplies capabilities and positive safety, privacy
+  with positive utility or None. `revalidate(id, proposal, governance)` rechecks
+  the exact revision-bound recommendation against current state and host grants;
+  it does not hold a dispatch lease. The local host supplies capabilities and positive safety, privacy
   and wellbeing checks, defaulting to deny. Only the narrow synthetic capability
   vocabulary (routine, investigate, prepare) is allowed; no action is dispatched.
   Host authorization is deliberately distinct from cognition and cannot be
@@ -63,12 +65,27 @@ print(runtime.propose("sample", grant))
 # It must not call create() again.
 ```
 
-Event kinds: evidence (topic/source/group/supports/quality), expect
-(id/prediction/start/end/confidence/desirability/importance/optional goal_id),
-resolve (id/outcome), and progress (goal_id/progress). The envelope contains
-id, entity_id, at, kind, data. Only already-validated, non-private semantic
-observations should reach this core. At the reference boundary, an explicit
-contradicted or fulfilled event means the trusted host has verified coverage.
+Event kinds:
+
+| Kind | Data fields |
+|---|---|
+| stimulus | topic, novelty, relevance (both numeric in [0,1]) |
+| evidence | topic, source, group, supports, quality |
+| expect | id, prediction, start, end, confidence, desirability, importance, optional goal_id |
+| resolve | id, outcome, optional covered (boolean; must be true for contradicted) |
+| progress | goal_id, progress |
+| goal_started | goal_id (host-confirmed, not an authorization or dispatch) |
+| stop / resume | empty object (trusted host-confirmed signals only) |
+
+The envelope contains id, entity_id, at, kind, data. Only already-validated,
+non-private semantic observations should reach this core. The host must
+verify outcome coverage: a contradiction is specifically rejected without
+explicit `covered: true`. It is not enough to let an expectation expire. Stop
+is latched in persistent state and clears the active goal; even otherwise
+valid grants cannot override it. Only a host-confirmed resume clears the
+latch, and that does not grant permission. Older local schema-1 snapshots
+without the additive topics, active-goal or stopped fields are read using
+empty/false defaults. There is no production migration.
 
 ## Cognition
 
@@ -86,7 +103,14 @@ The slow drive and affect variables decay exponentially toward baselines
 bounded interest/surprise, information gained reduces curiosity and raises
 satisfaction, conflict raises uncertainty; goal progress or regression feeds
 affect back into scoring. Curiosity, topic gap and relevance contribute to
-investigation score. No user attention or engagement metric exists.
+investigation score. A distinct stimulus event raises topic-specific salience,
+which relaxes with the affect half-life. Repeat strength decreases geometrically
+and the salience is not repeatedly accumulated, while independent contradictory
+evidence can renew it. Goal ranking exposes this novelty contribution and a
+small switching penalty (0.08) away from a still-eligible, positive active goal
+reported by the trusted host. A completed or stopped goal clears the incumbent.
+These are initial heuristics, not learned psychology or formal information gain.
+No user attention or engagement metric exists.
 
 Expectations are separate objects with an inclusive time window and one
 terminal state: fulfilled, contradicted, cancelled or expired. A time advance
@@ -100,7 +124,7 @@ observation, not automatically inferred from an absence.
 ## Verification
 
 Executed with Python 3.12.16:
-- `python -m unittest discover -s tests -v`: **20 passed**, 0 failures.
+- `python -m unittest discover -s tests -v`: **26 passed**, 0 failures (including six additional focused regression tests).
 - `python -m cognitive_agent`: success. Synthetic demonstration: initial
   recommendation investigate; after 1 independent observation, probability
   .667 and gap .612; after 10, probability .917 and gap .199, recommendation
@@ -111,7 +135,10 @@ Tests cover exact replay, decay step invariance, immutable profiles, conflicting
 IDs, entity isolation, a separate process reopening the database, competing
 writers, rollback after injected SQLite failure, hard gates, evidence correlation,
 contradiction, differing profile baselines, anticipation, explicit outcomes and
-expiry. All fixtures are synthetic.
+expiry. The follow-up regression tests also verify explicit negative-outcome
+coverage, topic-specific habituation and decay, goal-switch inertia, durable
+stop/resume across restart, stale proposal and revoked-grant revalidation,
+nonpositive utility and additive local snapshot defaults. All fixtures are synthetic.
 
 ## Limits / next increment
 
@@ -124,13 +151,17 @@ expiry. All fixtures are synthetic.
   and clock sequence. No retention policy, durable scoped memory, relationship
   graph, cross-device auth or schema migration is included.
 - Goal definitions are fixed at creation; scores are heuristic, not empirically
-  calibrated; hysteresis/dwell, dependency graphs, richer information gain,
+  calibrated; richer hysteresis/dwell beyond the initial switching penalty, dependency graphs, richer information gain,
   explicit resolution-to-evidence links and an inspector UI remain open.
 - No action dispatcher, physical control, autonomous scheduler, voice or LLM
   integration. The host must check authority again at actual dispatch.
 - Only trusted local files are supported. The store is not encrypted or
   hardened against a malicious database editor. The host must manage privacy,
-  provenance, clock discipline, and access separately.
+  provenance, clock discipline, and access separately. Raw snapshots and
+  diagnostic score rows are trusted-host data, not disclosure-safe client
+  projections. Only prefiltered non-private observations should enter this
+  prototype; it does not implement scoped memory or authenticated session
+  grants. A model must not emit accepted authority or stop/resume events directly.
 
 Next: durable journal + richer goal arbitration, cognitive lab on the exact
 same reducer, then evaluate adapter parity and a separately reviewed
