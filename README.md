@@ -98,6 +98,13 @@ or social confidence to see who asks, waits or keeps a question private.
 Use **Feedback** to compare encouragement, a neutral reply, an interruption
 and a request for quiet. Enable **Initiative** to try one profile live.
 
+### Private conversations across devices
+
+On a configured protected preview, open **Private memory** in Talk to Lumen.
+Use the same account on a laptop and phone, inspect or correct remembered
+exchanges, and let Lumen decide whether to revisit an unfinished project
+on your next visit. [Setup, privacy and the two-device trial](docs/private-lumen.md).
+
 ### Will Lumen pick up an unfinished conversation?
 
 Open [Continuity](http://127.0.0.1:8765/continuity). Mira is trying wider

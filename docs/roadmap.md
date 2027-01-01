@@ -58,7 +58,10 @@ Measure acknowledgement/correction accuracy, time from interruption to silence, 
 
 The [Continuity experiment](continuity.md) exercises one synthetic episode
 across two simulated devices. It tests permission, silence and stale updates.
-Real identity verification and transport between clients remain open.
+The [private Talk pilot](private-lumen.md) adds authenticated handoff for
+a single Lumen relationship per account. It still needs real-device validation.
+A general service for multiple entities, robot clients and live migration
+remains open.
 
 Expose authenticated load/create/attach, observation ingestion, advance, action proposal and snapshot endpoints. Integrate with existing entity service and storage, not a disconnected parallel production identity. Define session leases, scope, revision conflict handling, transactional outbox and authorized adapters. Migrate one test entity first, then add opt-in handoff across browser and physical voice clients. Deployments and databases require separate review.
 
