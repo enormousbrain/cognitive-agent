@@ -16,7 +16,7 @@ from deploy.lumen import handler
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TURN = {"op": "turn", "now": 0, "turns": [], "message": "What's your name?",
+TURN = {"op": "turn", "now": 0, "turns": [], "message": "How are you?",
         "history": False, "model": "gemini"}
 HOST = "preview.invalid"
 
@@ -83,6 +83,35 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("view", result[0])
         self.assertEqual(result[-1], {"done": True})
         self.request(TURN, status=400, Authorization="Bearer token-marker")
+        self.stream.assert_not_called()
+
+    def test_studio_replays_without_gateway_or_private_memory(self):
+        trial = {"op": "studio", "version": 1, "events": []}
+        with patch.object(handler, "gateway") as gateway, \
+             patch("deploy.lumen.private_api.respond") as private, \
+             patch.object(talk, "propose_question") as draft:
+            result = self.request(trial)
+            self.assertEqual(result["frames"][0]["at"], 0)
+            self.assertEqual(len(result["frames"][0]["entities"]), 2)
+            progress = self.request({**trial, "events": [["time", 60], ["restart"]]})
+            self.assertEqual(progress["frames"][-1]["at"], 60)
+            self.assertEqual(self.request(trial, **{"x-vercel-oidc-token": "token-marker"}), result)
+            self.request(trial, Origin="https://elsewhere.invalid", status=403)
+            self.request(trial, **{"Content-Type": "text/plain"}, status=400)
+            for extra in ({"model": "gemini"}, {"action": "session"}, {"events": {}}, {"version": 2}):
+                self.request({**trial, **extra}, status=400)
+            gateway.assert_not_called()
+            private.assert_not_called()
+            draft.assert_not_called()
+            self.stream.assert_not_called()
+
+    def test_identity_and_interests_stay_local_with_a_gateway_model_selected(self):
+        for message in ("What's your name?", "What are you curious about?"):
+            request = {**TURN, "message": message}
+            records = self.request(request, **{"x-vercel-oidc-token": "token-marker"})
+            self.assertEqual(records, self.request({**request, "model": "mock"}))
+            self.assertTrue(records[1]["text"])
+            self.assertEqual(records[-1], {"done": True})
         self.stream.assert_not_called()
 
     def test_social_experiment_on_preview_has_no_server_persistence_or_faculty_calls(self):
@@ -208,22 +237,35 @@ class PackageTests(unittest.TestCase):
             subprocess.run(command, check=True)
             assets = {"public/" + name for name in (
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+                "studio.html", "studio.css", "studio.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
+                "entities", "studio",
                 "personal", "private_api", "private_store",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
             config = json.loads((dest / "vercel.json").read_text())
             self.assertEqual(config["outputDirectory"], "public")
+            for page in ("private", "studio"):
+                rule = next(h for h in config["headers"] if h["source"] == f"/{page}(\\.html)?")
+                headers = {h["key"]: h["value"] for h in rule["headers"]}
+                self.assertIn("no-store", headers["Cache-Control"])
+                self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+                self.assertIn("connect-src 'self'", headers["Content-Security-Policy"])
+                if page == "studio":
+                    self.assertIn("script-src 'self';", headers["Content-Security-Policy"])
+                else:
+                    self.assertIn("'wasm-unsafe-eval'", headers["Content-Security-Policy"])
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
             expected["/social"] = "/social.html"
             expected["/private"] = "/private.html"
             expected["/continuity"] = "/continuity.html"
+            expected["/studio"] = "/studio.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
                              for name in set(talk.MODULES) | {"chimera/chimera.wasm",
                               "chimera/cmudict.txt", "chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}})

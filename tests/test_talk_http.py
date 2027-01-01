@@ -295,7 +295,7 @@ class TalkHTTPTests(unittest.TestCase):
 
         endpoint = f"http://127.0.0.1:{self.server(Provider)}/chat"
         self.handler.faculties["fake"] = ChatCompletionsFaculty("fake", endpoint, "synthetic")
-        body = {**TURN, "now": 2, "turns": [PAST], "model": "fake"}
+        body = {**TURN, "now": 2, "turns": [PAST], "model": "fake", "message": "How are you?"}
         for share in (False, True):
             lines = self.request({**body, "history": share})
             self.assertEqual(lines[-1], {"done": True})

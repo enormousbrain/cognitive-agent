@@ -12,12 +12,30 @@ from cognitive_agent.talk import MODULES, PHYSICAL
 from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+          "studio.html", "studio.css", "studio.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
+          "entities", "studio",
           "personal", "private_api", "private_store",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
+
+
+def page_headers(page, *, speech=False):
+    # Only the voice renderer needs WebAssembly and a blob worker.
+    wasm = " 'wasm-unsafe-eval'" if speech else ""
+    worker = "worker-src 'self' blob:; " if speech else ""
+    return {"source": f"/{page}(\\.html)?", "headers": [
+        {"key": "X-Frame-Options", "value": "DENY"},
+        {"key": "Referrer-Policy", "value": "no-referrer"},
+        {"key": "Cache-Control", "value": "private, no-store"},
+        {"key": "Content-Security-Policy", "value": (
+            f"default-src 'self'; script-src 'self'{wasm}; "
+            "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+            f"{worker}object-src 'none'; frame-ancestors 'none'; "
+            "base-uri 'none'; form-action 'self'")},
+    ]}
 
 
 def build(output, bundle_supabase=False):
@@ -50,7 +68,7 @@ def build(output, bundle_supabase=False):
     rewrites = [{"source": path, "destination": "/lumen.html"}
                 for path in ("/", "/cognitive-agent", "/talk")]
     rewrites.extend({"source": "/" + page, "destination": "/" + page + ".html"}
-                    for page in ("social", "continuity", "private"))
+                    for page in ("social", "continuity", "private", "studio"))
     assets = set(MODULES) | set(PHYSICAL) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
     rewrites.extend({"source": f"/organism/{name}",
                      "destination": f"https://organism-eight.vercel.app/{name}"}
@@ -61,16 +79,7 @@ def build(output, bundle_supabase=False):
         "outputDirectory": "public",
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
-        "headers": [{"source": "/private(\\.html)?", "headers": [
-            {"key": "X-Frame-Options", "value": "DENY"},
-            {"key": "Referrer-Policy", "value": "no-referrer"},
-            {"key": "Cache-Control", "value": "private, no-store"},
-            {"key": "Content-Security-Policy", "value": (
-                "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
-                "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
-                "worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
-                "base-uri 'none'; form-action 'self'")},
-        ]}],
+        "headers": [page_headers("private", speech=True), page_headers("studio")],
     }
     (output / "vercel.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 

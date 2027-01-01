@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from cognitive_agent import private_api, talk
+from cognitive_agent import private_api, studio, talk
 from cognitive_agent.models import ChatCompletionsFaculty
 
 
@@ -71,6 +71,8 @@ class handler(BaseHTTPRequestHandler):
             if len(body) != int(length):
                 raise ValueError
             data = json.loads(body.decode("utf-8"))
+            if isinstance(data, dict) and data.get("op") == "studio":
+                return self.send_json(200, studio.evaluate(data))
             faculties, token = self.gateway()
             if isinstance(data, dict) and data.get("op") == "private":
                 self.private_cookies = []

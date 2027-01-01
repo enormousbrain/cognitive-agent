@@ -1,10 +1,12 @@
-"""Conversation-driven Lumen. The host owns time, transcripts, models and I/O."""
+"""Profile-driven conversation. The host owns time, transcripts, models and I/O."""
+from copy import deepcopy
 from dataclasses import asdict
 import re
 
-from .core import Goal, advance, anticipation, clamp, impulse, initial_state, rank
+from .core import (Goal, Governance, Profile, advance, anticipation, clamp, impulse,
+                   initial_state, rank, timestamp)
 from .models import text_field
-from .study import DAY, GOV, INTERVAL, interest_at, metrics, new_study, observe_at, reflect
+from .study import DAY, GOV, INTERVAL, interest_at, metrics, observe_at, reflect, study_profile
 
 # The offline recognizer keeps only bounded categories, never arbitrary names or
 # phrases. The question is for the observer. Public replies use separate text.
@@ -30,13 +32,41 @@ PLAN = re.compile(
     r"(seconds?|minutes?|hours?)\b")
 CHALLENGE = r"\b(?:fell over|didn't work|did not work|failed|disproved|contradict(?:s|ed)|was wrong|not true)\b"
 SUPPORT = r"\b(?:took (?:its |the )?first steps?|it worked|it succeeded|it walks|it walked|confirmed|supports? it)\b"
+IDENTITY = re.compile(
+    r"\b(?:your (?:(?:real|full|first|actual|own) )?name|who are you|who (?:am i|are we) "
+    r"(?:talking|speaking) (?:to|with)|call you(?:rself)?|rename you(?:rself)?|"
+    r"(?:you're|you are|what are you) (?:called|named)|what name do you (?:use|go by)|"
+    r"what do you go by|what name should i use|what(?:'s| is) your identity|"
+    r"what (?:do you want|would you like|would you prefer) to be called|"
+    r"what name (?:do you want|would you like|would you prefer)|"
+    r"do you have a name|(?:introduce|identify) yourself|how should i address you)\b")
+INTERESTS = re.compile(
+    r"\bwhat (?:are you (?:most )?(?:curious about|interested in|wondering about|exploring)|"
+    r"are your (?:current )?(?:interests|goals|priorities)|interests you|would you like to explore)\b")
+
+# Only these public phrases may be used to describe an eligible interest in
+# this speaker's conversation. No observer question, source or transcript.
+INTEREST_REPLIES = {
+    "robot": "I'm curious about robotics. How does a walking robot keep its balance?",
+    "music": "I'm curious about music. Why do some rhythms stick in your head?",
+    "sky": "I'm curious about astronomy. Which changes in the night sky can we predict?",
+    "garden": "I'm curious about patterns in nature. How do plants find the light?",
+    "making": "I'm curious about making things. What can we learn from a first prototype?",
+    "ideas": "I'm curious about new ideas. How would you test a surprising observation?",
+}
+
+
+def _normalized(text):
+    return " ".join(text.lower().replace("’", "'").split())
 
 
 def interpret(text, previous):
     """Return a small semantic event. Ambiguous conversation is not evidence."""
-    s = " ".join(text.lower().replace("’", "'").split())
-    if re.search(r"\b(?:your name|who are you|call you|rename you|you're called)\b", s):
+    s = _normalized(text)
+    if IDENTITY.search(s):
         return "identity", None
+    if INTERESTS.search(s):
+        return "interests", None
     if re.search(r"\b(?:how (?:are|do) you feel|how are you|your mood|what are you feeling)\b", s):
         return "mood", None
     if re.search(r"\b(?:cancel|forget) (?:our |the |that )?(?:follow[ -]?up|plan|update|visit)\b", s):
@@ -67,12 +97,17 @@ def interpret(text, previous):
     return "listen", None
 
 
-class Lumen:
-    """One session. Each committed turn has at most one input and one delivery."""
+class Conversation:
+    """One entity and one authorized speaker. The host isolates conversations."""
 
-    def __init__(self, *, classify=interpret):
+    def __init__(self, profile: Profile, governance: Governance, *, classify=interpret):
+        if not isinstance(profile, Profile) or not isinstance(governance, Governance):
+            raise ValueError("Expected an entity profile and host governance")
+        if not profile.name.isprintable():
+            raise ValueError("Expected a printable name")
+        self.profile = profile
+        self.governance = governance
         self._classify = classify
-        self.profile, _ = new_study("balanced")
         self.state = initial_state(self.profile, 0)
         self.state["study"] = {"topics": {}, "reflections": []}
         self.turn = 0
@@ -82,6 +117,47 @@ class Lumen:
         self.awaiting = False
         self.cause = "Ready for a conversation"
         self._goals()
+
+    def snapshot(self):
+        """Detached host checkpoint, excluding grants, classifier and speech history."""
+        return {"version": 1, "profile": asdict(self.profile), "state": deepcopy(self.state),
+                "turn": self.turn, "mode": self.mode, "focus": self.focus, "focus_at": self.focus_at,
+                "awaiting": self.awaiting, "cause": self.cause}
+
+    @staticmethod
+    def restore(snapshot, governance: Governance, *, classify=interpret):
+        """Resume a trusted host checkpoint under fresh grants. Never accept client state."""
+        fields = {"version", "profile", "state", "turn", "mode", "focus", "focus_at", "awaiting", "cause"}
+        if (not isinstance(snapshot, dict) or set(snapshot) != fields
+                or type(snapshot["version"]) is not int or snapshot["version"] != 1):
+            raise ValueError("Invalid conversation checkpoint")
+        try:
+            profile = Profile(**snapshot["profile"])
+        except TypeError:
+            raise ValueError("Invalid conversation profile") from None
+        conversation = Conversation(profile, governance, classify=classify)
+        state = snapshot["state"]
+        if (not isinstance(state, dict) or state.keys() != conversation.state.keys()
+                or state["schema"] != conversation.state["schema"] or state["entity_id"] != profile.entity_id
+                or type(snapshot["turn"]) is not int or snapshot["turn"] < 0
+                or type(snapshot["awaiting"]) is not bool
+                or snapshot["focus"] not in (None, *TOPICS)
+                or timestamp(snapshot["focus_at"]) > timestamp(state["time"])):
+            raise ValueError("Inconsistent conversation checkpoint")
+        conversation.state = deepcopy(state)
+        conversation.turn = snapshot["turn"]
+        conversation.mode = text_field(snapshot["mode"], 64)
+        conversation.focus = snapshot["focus"]
+        conversation.focus_at = snapshot["focus_at"]
+        conversation.awaiting = snapshot["awaiting"]
+        conversation.cause = text_field(snapshot["cause"])
+        return conversation
+
+    def _require_active(self, rows=None):
+        if rows is None:
+            rows = rank(self.state, self.governance)
+        if not any(r["goal_id"] == "listen" and r["eligible"] for r in rows):
+            raise ValueError("Expected an active conversation with permission to respond")
 
     def _goals(self):
         s = self.state
@@ -99,7 +175,7 @@ class Lumen:
 
     def _reflect(self):
         self._goals()
-        reflect(self.profile, self.state)
+        reflect(self.profile, self.state, self.governance)
         self._goals()
 
     def advance(self, seconds):
@@ -136,13 +212,17 @@ class Lumen:
     def hear(self, text):
         """Consume one final transcript only. Partial text and playback are not inputs."""
         text_field(text)
-        if self.state["stopped"]:
-            raise ValueError("Expected a conversation turn in an active session")
-        self.turn += 1
-        self.awaiting = True
+        self._require_active()
         # Pronouns in a report may refer to the recent topic, never an old one.
         recent = self.focus if self.state["time"] - self.focus_at <= 1800 else None
-        self.mode, value = self._classify(text, recent)
+        # A host extension can recognize more topics but cannot override
+        # the canonical answer to a direct identity question.
+        if self._classify is not interpret and IDENTITY.search(_normalized(text)):
+            self.mode, value = "identity", None
+        else:
+            self.mode, value = self._classify(text, recent)
+        self.turn += 1
+        self.awaiting = True
         mode = self.mode
         e, now = self._follow_up(), self.state["time"]
         pending = e and e["status"] == "pending"
@@ -188,10 +268,11 @@ class Lumen:
 
     def begin_initiative(self):
         """Open an authorized delivery without fabricating a speaker observation."""
-        if self.awaiting or self.state["stopped"]:
+        self._require_active()
+        if self.awaiting:
             raise ValueError("Cannot initiate during another delivery")
         self.awaiting = True
-        self.cause = "Lumen chose to ask a follow-up during a pause"
+        self.cause = f"{self.profile.name} chose to ask a follow-up during a pause"
 
     def delivered(self, text, interrupted):
         """A delivery is an observation about the interaction, never evidence about the world."""
@@ -199,6 +280,7 @@ class Lumen:
             raise ValueError("Invalid delivery")
         if not self.awaiting:
             return
+        self._require_active()
         self.awaiting = False
         # Count only delivered words. No raw output is saved in cognitive state.
         effort = .0005 * min(40, len(text.split()))
@@ -211,8 +293,10 @@ class Lumen:
         self.state["revision"] += 1
         self.state["last_cause"] = "interrupted" if interrupted else "delivery"
 
-    def _policy(self):
-        rows = rank(self.state, GOV)
+    def _policy(self, *, speaking=False):
+        rows = rank(self.state, self.governance)
+        if speaking:
+            self._require_active(rows)
         selected = next((r["goal_id"] for r in rows if r["eligible"] and r["score"] > 0), None)
         anticipation_now = anticipation(self.state).get("follow-up", {})
         signals = {**self.state["drives"], **self.state["affect"]}
@@ -229,28 +313,33 @@ class Lumen:
         else:
             delivery = "neutral"
         intent = {
-            "identity": "Introduce myself", "mood": "Describe my mood", "greeting": "Greet the speaker",
+            "identity": "Introduce myself", "interests": "Describe my interests",
+            "mood": "Describe my mood", "greeting": "Greet the speaker",
             "plan": "Acknowledge a possible follow-up", "cancel": "Check for a cancellation",
             "return": "Welcome the speaker back", "recall": "Recall a follow-up",
             "challenge": "Check the reported setback", "support": "Ask about the reported result",
         }.get(self.mode)
-        if not intent:
+        allowed = self.governance.allowed
+        if ((self.mode in ("plan", "recall", "cancel") and "prepare" not in allowed)
+                or (self.mode in ("challenge", "support", "interests") and "investigate" not in allowed)):
+            intent = "Listen and respond"
+        elif not intent:
             if selected == "prepare":
                 intent = "Check on the upcoming follow-up"
             elif selected and selected.startswith(("explore-", "clarify")):
                 intent = "Ask a relevant follow-up question"
             else:
                 intent = "Listen and respond"
-        return rows, selected, signals, intent, delivery
+        cue = {"name": self.profile.name, "time": self.state["time"], "intent": intent,
+               "delivery": delivery, "follow_up": self._follow_up() if "prepare" in allowed else None}
+        return rows, selected, signals, cue
 
     def context(self):
         """Explicit speech projection. No introspection, raw text or private topics."""
-        _, _, _, intent, delivery = self._policy()
-        return {"name": self.profile.name, "time": self.state["time"], "intent": intent,
-                "delivery": delivery, "follow_up": self._follow_up()}
+        return self._policy(speaking=True)[-1]
 
     def view(self):
-        rows, selected, signals, intent, delivery = self._policy()
+        rows, selected, signals, cue = self._policy()
         goals = []
         for r in rows:
             key = r["goal_id"]
@@ -258,8 +347,8 @@ class Lumen:
                      "clarify": "Ask about the discovery"}.get(key)
             if not label:
                 label = "Explore " + TOPICS[self.state["goals"][key]["topic"]][0].lower()
-            goals.append({"id": key, "label": label, "eligible": r["eligible"], "score": r["score"],
-                          "terms": dict(r["components"])})
+            goals.append({"id": key, "label": label, "eligible": r["eligible"], "reasons": r["reasons"],
+                          "score": r["score"], "terms": dict(r["components"])})
         interests = []
         for key, topic in self.state["study"]["topics"].items():
             belief = metrics(self.state, key)
@@ -272,28 +361,38 @@ class Lumen:
         reflections = [{"at": r["at"], "label": actions[r["action"]] + " · " + TOPICS[r["topic"]][0] +
                         (" · " + r["plan"] if r["plan"] else "")} for r in self.state["study"]["reflections"][-12:]]
         e = self._follow_up()
-        return {**self.context(), "revision": self.state["revision"], "signals": signals,
+        return {**cue, "follow_up": e, "revision": self.state["revision"], "signals": signals,
                 "goals": goals, "selected": selected,
-                "interests": sorted(interests, key=lambda i: -i["interest"]),
+                "interests": sorted(interests, key=lambda i: (-i["interest"], i["label"])),
                 "expectations": [{"label": "Possible follow-up", **e}] if e else [],
                 "reflections": reflections, "cause": self.cause}
 
     def reply(self):
         """A small offline faculty for experiments without a configured model."""
-        view = self.context()
+        rows, _, _, view = self._policy(speaking=True)
         e, now = view["follow_up"], view["time"]
         if self.mode == "identity":
-            return "I'm Lumen. You can change my voice and I'll still be Lumen."
+            return f"I'm {self.profile.name}. You can change my voice and I'll still be {self.profile.name}."
+        if self.mode == "interests":
+            for row in rows:
+                if row["eligible"] and row["capability"] == "investigate" and row["score"] > 0:
+                    topic = self.state["goals"][row["goal_id"]]["topic"]
+                    return INTEREST_REPLIES[topic]
+            return "I don't have a particular topic in mind yet."
         if self.mode == "mood":
             return {"neutral": "I'm feeling calm and ready to listen.",
                     "warm": "I'm feeling content. I like hearing how things turn out.",
                     "curious": "I'm curious. I have more questions than answers right now.",
-                    "excited": "I'm excited about the update you mentioned!",
+                    "excited": "I'm excited about the update you mentioned!" if e else "I'm feeling excited!",
                     "cautious": "I'm feeling cautious. I'd like to check my assumptions."}[view["delivery"]]
         if self.mode == "return":
+            if "prepare" not in self.governance.allowed:
+                return "Welcome back!"
             return ("Welcome back! Just in time. What happened?" if e and e["status"] == "fulfilled"
                     else "Welcome back! How did it go?")
         if self.mode in ("plan", "recall", "cancel") or view["intent"] == "Check on the upcoming follow-up":
+            if "prepare" not in self.governance.allowed:
+                return "I can't manage follow-ups here."
             if not e:
                 return "I don't have a follow-up scheduled."
             if e["status"] != "pending":
@@ -305,6 +404,8 @@ class Lumen:
                 return "It's about time for that update. How did it go?"
             amount, unit = (delta // 60, "minute") if delta % 60 == 0 else (delta, "second")
             return f"I'll look forward to an update in {amount} {unit}{'' if amount == 1 else 's'}."
+        if "investigate" not in self.governance.allowed:
+            return f"Hi, I'm {self.profile.name}." if self.mode == "greeting" else "I'm listening."
         if self.mode == "challenge":
             return "That changes the picture. What happened just before it went wrong?"
         if self.mode == "support":
@@ -312,9 +413,16 @@ class Lumen:
         if self.mode == "notice" and view["intent"] == "Ask a relevant follow-up question":
             return TOPICS[self.focus][3]
         if self.mode == "greeting":
-            return "Hi, I'm Lumen. What have you been exploring?"
+            return f"Hi, I'm {self.profile.name}. What have you been exploring?"
         if view["delivery"] == "cautious":
             return "Let's slow down. What would you like me to focus on?"
         if view["delivery"] == "curious":
             return "I'm curious about that. What changed your mind?"
         return "I'm listening. What would you like to explore together?"
+
+
+class Lumen(Conversation):
+    """The original Talk lab defaults, including its balanced study identity."""
+
+    def __init__(self, *, classify=interpret):
+        super().__init__(study_profile("balanced"), GOV, classify=classify)
