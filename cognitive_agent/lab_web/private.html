@@ -57,14 +57,14 @@
     </div>
     <form id="login" hidden>
       <h2>Sign in with email</h2>
-      <p>Use your Supabase team email on both devices. We’ll send a one-time sign-in email.</p>
+      <p>Use your Supabase team email on both devices. We’ll send a one-time link. <strong>Leave it unopened</strong> and paste it here.</p>
       <label>Email address<input type="email" id="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="you@example.com"></label>
       <button class="primary">Send sign-in email</button>
       <button type="button" class="plain" id="existing">I already have the email</button>
     </form>
     <form id="verify" hidden>
       <h2>Check your inbox</h2>
-      <p>Find the Supabase email for <span id="sent-to"></span>. Long-press or right-click the confirmation link and choose <strong>Copy Link</strong>. Opening it uses it up.</p>
+      <p>Find the Supabase email for <span id="sent-to"></span>. Long-press or right-click the link and choose <strong>Copy Link</strong>. Opening it uses it up.</p>
       <p>Paste it only here. If your email has a numeric code, enter that instead.</p>
       <label>Sign-in link or code<input type="password" id="code" autocomplete="one-time-code" maxlength="2048" required></label>
       <button class="primary">Sign in</button>
