@@ -146,23 +146,27 @@ def _choices(topic, correction):
     yield from QUESTIONS[topic["label"]]
 
 
-def _candidate(entity, view, turns):
+def _candidate(entity, view, turns, recall):
     """Rank only live, eligible questions. A promised update reserves its window."""
     scores = {g["id"]: clamp(g["score"]) for g in view["goals"] if g["eligible"]}
     follow = view["follow_up"]
     options = []
     if follow and follow["status"] == "pending":
+        if recall is not None:
+            return "", {}, ""  # The promised window belongs to a different proposal.
         label = "Follow-up"
         if "prepare" in scores and not any(t.get("initiative") == label and t["at"] >= follow["start"]
                                            for t in turns):
             terms = {"goal": .08 * scores["prepare"], "follow-up": .11,
                      "anticipation": .03 * view["signals"]["excitement"]}
             options.append((label, terms, QUESTIONS[label]))
-    elif entity.mode not in ("plan", "cancel") and view["time"] - entity.focus_at <= 1800:
+    elif entity.mode not in ("plan", "cancel") and (recall is not None or view["time"] - entity.focus_at <= 1800):
         labels = {item[0]: key for key, item in TOPICS.items()}
         correction = re.match(r"(?:correction|actually|i meant|i was mistaken)\b", _words(turns[-1]["message"]))
         for item in view["interests"]:
             key = labels[item["label"]]
+            if recall is not None and (recall[0] != key or item["status"] != "open"):
+                continue
             goal = "explore-" + key
             if item["status"] == "interested" and key == entity.focus:
                 goal = "clarify"
@@ -170,7 +174,8 @@ def _candidate(entity, view, turns):
                 continue
             terms = {"goal": .08 * scores[goal], "gap": .06 * item["gap"],
                      "interest": .05 * item["interest"], "conflict": .03 * item["conflict"]}
-            options.append((item["label"], terms, _choices(item, correction and key == entity.focus)))
+            questions = (recall[1],) if recall is not None else _choices(item, correction and key == entity.focus)
+            options.append((item["label"], terms, questions))
 
     delivered = [" " + _words(t[key]) + " " for t in turns for key in ("message", "reply") if key in t]
     for label, terms, questions in sorted(options, key=lambda row: -sum(row[1].values())):
@@ -181,11 +186,13 @@ def _candidate(entity, view, turns):
     return "", {}, ""
 
 
-def decide(entity, turns, traits, quiet):
+def decide(entity, turns, traits, quiet, *, recall=None):
     """Inspect a replayed session at its current logical time. No state changes.
 
     Only 'speak' carries a dispatchable question. A candidate is a local preview.
     A retry is a relative delay for re-evaluation, never permission to speak.
+    An authorized host may supply one (topic key, question) from an episode.
+    Only a still-open goal on that topic may outlast ordinary conversational focus.
     """
     traits = validate_traits(traits)
     view = entity.view()
@@ -212,7 +219,7 @@ def decide(entity, turns, traits, quiet):
                                            _words(turns[-1]["message"])):
         return dict(result, reason="The speaker is stepping away.")
 
-    topic, terms, candidate = _candidate(entity, view, turns)
+    topic, terms, candidate = _candidate(entity, view, turns, recall)
     if not candidate:
         return dict(result, reason="No fresh question about an open topic or due update.")
 
