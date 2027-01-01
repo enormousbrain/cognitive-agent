@@ -86,6 +86,13 @@ changing the cognitive engine, see [Conversational faculties](docs/model-adapter
 
 ### Entity Studio
 
+Open [Hearing myself](http://127.0.0.1:8765/studio#hearing) for a month of
+voice rehearsals. Choose **Hear rehearsals**, then change Mira's request on
+day 16. Compare each entity's personal preference with the voice it uses
+for Mira. Supply `--organism-web /path/to/organism/web` for audio. Without
+the renderer you can explore a labelled example with saved measurements.
+See [the listening guide](docs/entity-studio.md#hearing-myself).
+
 Open [Entity Studio](http://127.0.0.1:8765/studio) and choose **Becoming · 30 days**.
 Lumen and Sol start with the same traits and voice. Click **Hear evolution**
 to compare the same sentence at turning points. At day 30 select **Self-portraits**
