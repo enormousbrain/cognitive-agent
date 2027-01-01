@@ -1,0 +1,71 @@
+#open-hearing { border:0; padding:0; background:transparent; color:var(--a); margin:6px 0 -8px; font-size:13px }
+#open-hearing span { font-size:18px }
+#listening-lab { scroll-margin-top:12px; padding-bottom:18px }
+#practice-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:18px 0 }
+#listening-lab .deck { padding:19px 23px 14px }
+.recorder { display:grid; grid-template-columns:1fr auto auto; align-items:end; gap:16px; border-bottom:1px solid var(--stroke); padding-bottom:17px }
+.recorder h2 { font-size:clamp(17px,2vw,24px); margin:5px 0 1px }
+.recorder .tag { color:var(--a) }
+.shuttle,.position,.take-status,.r-head,.r-choice,#decisions div { display:flex; align-items:center; gap:10px }
+.shuttle { margin-top:16px }
+#audition { min-width:150px }
+.position { flex:1; min-width:120px }
+#day-label { min-width:51px; text-align:right }
+#practice-day { flex:1; min-width:35px; width:100%; height:30px; margin:0 8px; accent-color:var(--a); cursor:pointer }
+.take-status { justify-content:space-between; margin-top:12px; font-size:14px; min-height:23px; color:#deebf5 }
+#instrument { font:12px var(--mono); color:var(--muted); flex:none }
+.r-head,.r-choice { justify-content:space-between }
+.r-head { padding:19px 23px 8px }
+.r-head h2 { font-size:31px; letter-spacing:-.045em; line-height:1.2; margin-top:3px }
+.r-theme,.r-fit,.r-trial .tag { color:var(--accent) }
+.r-fit { font:14px var(--mono); border:1px solid rgba(var(--rgb),.3); padding:5px 9px; border-radius:9px; background:rgba(var(--rgb),.045) }
+.r-scope { background:linear-gradient(to bottom,transparent,rgba(var(--rgb),.05),transparent); height:100px; position:relative }
+.r-scope svg { width:100%; height:100%; fill:none; stroke:var(--accent); stroke-width:2; stroke-linecap:round }
+.r-bars { opacity:.32 }
+.r-pitch { stroke-width:2.1; filter:drop-shadow(0 0 2px rgba(var(--rgb),.4)) }
+.r-scope i { display:block; position:absolute; width:2px; height:100%; top:0; background:white; box-shadow:0 0 9px white }
+.r-playing { border-color:var(--accent); box-shadow:0 0 30px rgba(var(--rgb),.06) }
+.r-stats { padding:8px 10px 15px; color:var(--accent); text-align:center; font:12px/1.5 var(--mono); white-space:pre-wrap }
+.r-body { margin:0 22px; border-top:1px solid rgba(var(--rgb),.2) }
+.r-choice { padding-top:15px }
+.r-choice strong { display:block; margin-top:2px; font-weight:590; font-size:19px; letter-spacing:-.03em }
+.r-choice button,.r-trial button { min-height:37px; padding:0 14px; background:rgba(var(--rgb),.065); color:var(--accent); border-color:rgba(var(--rgb),.3) }
+.r-explain,.r-trial p,#practice-history p { font-size:14px }
+.r-explain { padding:7px 0 14px }
+.r-trial { padding:15px 0 0; border-top:1px solid var(--stroke) }
+.r-trial p { margin:6px 0 12px; color:#d7e1ea }
+.r-trial button { background:transparent; color:var(--ink); border-color:#485563; font-size:13px }
+.r-log { padding:4px 0 }
+.r-log summary { font-size:13px; color:var(--muted) }
+.r-log p { overflow-wrap:anywhere }
+.r-log p:last-child { margin-bottom:14px }
+#practice-history .bar { margin-bottom:4px }
+#decisions div { flex-wrap:wrap; gap:6px; margin-top:14px; color:var(--a) }
+#decisions div:last-child { color:var(--b) }
+#decisions strong { flex-basis:57px }
+#decisions button { font:12px var(--mono); min-height:34px; border-radius:7px; padding:0 9px; gap:5px; background:transparent; color:inherit }
+#decisions button.adopt::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+#decisions .now { border-color:currentColor; background:#1e2936 }
+@media(max-width:850px) {
+  .recorder { grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px }
+  .recorder div { grid-column:1/-1 }
+  .r-stats { white-space:normal }
+  .r-body { margin:0 15px }
+  .r-head { padding:16px 15px 6px }
+  .r-choice strong { font-size:17px }
+  .r-choice button { padding:0 10px; font-size:13px }
+}
+@media(max-width:700px) {
+  #listening-lab .deck { padding:15px }
+  .shuttle,.take-status { flex-wrap:wrap; gap:7px }
+  .recorder label { letter-spacing:.03em; font-size:10px }
+  .recorder select,.shuttle button { font-size:13px; padding:0 7px; min-width:0 }
+  .shuttle button { flex:1 }
+  #audition { min-width:0 }
+  .position { flex-basis:100% }
+  .take-status { margin-top:4px; font-size:13px }
+  #practice-pair { grid-template-columns:1fr; gap:13px }
+  .r-head h2 { font-size:27px }
+  .r-scope { height:83px }
+  #decisions strong { flex-basis:100% }
+}
