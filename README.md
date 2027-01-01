@@ -35,7 +35,7 @@ flowchart LR
 
 ## Intended developer interface
 
-Conceptual API, not implemented yet:
+Conceptual future service API (the Python reference is below):
 
 ```ts
 const entity = await runtime.loadOrCreate({ id, profile });
@@ -53,4 +53,19 @@ A browser, voice client, or robot can attach as a session to the same authorized
 - [Runtime architecture](docs/architecture.md): state contracts, causal loop, epistemic model, emotional dynamics, continuity and safety.
 - [Implementation roadmap](docs/roadmap.md): extraction strategy, initial milestones, cognitive laboratory and acceptance experiments.
 
-**Status:** architecture proposal. No runnable runtime or production integrations are claimed yet.
+**Status:** runnable offline Python reference core; service integration is still a proposal. No production changes.
+
+## Run the reference core
+
+Python 3.11+; no third-party packages, credentials, model or network required.
+
+```sh
+python -m cognitive_agent
+python -m unittest discover -s tests -v
+```
+
+The demo creates a disposable local entity, supplies synthetic corroboration,
+shows how curiosity changes its goal recommendation, and reopens its SQLite
+snapshot. [Reference implementation notes](docs/reference-core.md) describe the
+actual API, storage contract, test results and limitations.
+
