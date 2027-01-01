@@ -233,6 +233,12 @@ def respond(handler, data, faculties, token=None):
     if data["op"] == "view":
         handler.send_json(200, {"view": entity.view()})
         return
+    cancelled = threading.Event()
+    stream(handler, records(entity, faculty, data, cancelled, token), cancelled)
+
+
+def stream(handler, frames, cancelled):
+    """Write accepted speech and observer frames after all access checks."""
     # HTTP/1.0 connection-close framing locally. The serverless runtime frames its own stream.
     handler.send_response(200)
     handler.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
@@ -240,9 +246,8 @@ def respond(handler, data, faculties, token=None):
     handler.send_header("X-Content-Type-Options", "nosniff")
     handler.end_headers()
     handler.close_connection = True
-    cancelled = threading.Event()
     try:
-        for record in records(entity, faculty, data, cancelled, token):
+        for record in frames:
             handler.wfile.write((json.dumps(record, allow_nan=False) + "\n").encode())
             handler.wfile.flush()
     except (BrokenPipeError, ConnectionResetError, TimeoutError):
