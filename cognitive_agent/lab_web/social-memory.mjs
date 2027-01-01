@@ -1,7 +1,7 @@
 // One synthetic Lumen per lab database or hosted origin. No transcript storage.
 const people = ['mira', 'rowan', 'theo'];
 const outcomes = new Set(['encouraged', 'engaged', 'neutral', 'interrupted', 'discouraged', 'quiet']);
-const invalid = () => { throw Error('Invalid or incompatible social memory.'); };
+const invalid = () => { throw Error('Invalid or incompatible lab memory.'); };
 function fields(object, keys) {
   if (!object || typeof object !== 'object' || Array.isArray(object)
       || Object.keys(object).length !== keys.length
@@ -25,10 +25,11 @@ function clean(memory) {
   }
   return result;
 }
-function record(value) {
-  fields(value, ['revision', 'memory']);
+
+function record(value, field, validate) {
+  fields(value, ['revision', field]);
   if (!Number.isSafeInteger(value.revision) || value.revision < 0) invalid();
-  return {revision: value.revision, memory: value.memory === null ? null : clean(value.memory)};
+  return {revision: value.revision, [field]: value[field] === null ? null : validate(value[field])};
 }
 function conflict() {
   const error = Error('Memory changed in another session. Reload before saving again.');
@@ -36,19 +37,19 @@ function conflict() {
   return error;
 }
 
-async function local(request) {
-  const response = await fetch('/api/social-memory', {
+async function local(request, {name, field, validate}) {
+  const response = await fetch('/api/' + name + '-memory', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)
   });
   if (response.status === 409) throw conflict();
-  if (!response.ok) throw Error('Cannot access social memory. Check the local lab database.');
-  return record(await response.json());
+  if (!response.ok) throw Error('Cannot access memory. Check the local lab database.');
+  return record(await response.json(), field, validate);
 }
 
-function openBrowserStore() {
+function openBrowserStore(name, field) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('cognitive-agent-social', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('memory');
+    const request = indexedDB.open('cognitive-agent-' + name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(field);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
     request.onblocked = () => {
@@ -58,25 +59,26 @@ function openBrowserStore() {
   });
 }
 
-async function browser(request) {
+async function browser(request, {name, field, validate, checkUpdate}) {
   let db;
   try {
-    db = await openBrowserStore();
+    db = await openBrowserStore(name, field);
     return await new Promise((resolve, reject) => {
       // The revision check and write share one transaction across tabs.
       const writing = request.op !== 'load';
-      const tx = db.transaction('memory', writing ? 'readwrite' : 'readonly');
-      const store = tx.objectStore('memory');
+      const tx = db.transaction(field, writing ? 'readwrite' : 'readonly');
+      const store = tx.objectStore(field);
       const read = store.get('lumen');
       let next, failure;
       tx.oncomplete = () => resolve(next);
       tx.onabort = () => reject(failure || Error('Browser storage failed. Check available space.'));
       read.onsuccess = () => {
         try {
-          next = read.result === undefined ? {revision: 0, memory: null} : record(read.result);
+          next = read.result === undefined ? {revision: 0, [field]: null} : record(read.result, field, validate);
           if (!writing) return;
           if (request.revision !== next.revision) throw conflict();
-          next = {revision: next.revision + 1, memory: request.memory ?? null};
+          if (request.op === 'save') checkUpdate?.(next[field], request[field]);
+          next = {revision: next.revision + 1, [field]: request[field] ?? null};
           store.put(next, 'lumen');
         } catch (error) {
           failure = error;
@@ -93,10 +95,16 @@ async function browser(request) {
 }
 
 export function memoryStore(hosted) {
-  const access = hosted ? browser : local;
+  return versionedStore(hosted, {name: 'social', field: 'memory', validate: clean});
+}
+
+// Each experiment supplies a fixed endpoint, a distinct database and its own
+// strict validator. Validate synchronously to detach any pending write.
+export function versionedStore(hosted, config) {
+  const access = request => (hosted ? browser : local)(request, config);
   async function write(op, revision, memory) {
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) invalid();
-    return access(op === 'save' ? {op, revision, memory: clean(memory)} : {op, revision});
+    return access(op === 'save' ? {op, revision, [config.field]: config.validate(memory)} : {op, revision});
   }
   return {
     load: () => access({op: 'load'}),
