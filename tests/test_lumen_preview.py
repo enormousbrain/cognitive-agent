@@ -110,6 +110,25 @@ class PreviewTests(unittest.TestCase):
             draft.assert_not_called()
             self.stream.assert_not_called()
 
+    def test_rehearsal_never_opens_a_private_session_or_gateway(self):
+        trial = dict(op="rehearsal", version=1, history="different", listener="none", measurements={})
+        with patch.object(handler, "gateway") as gateway, patch("deploy.lumen.private_api.respond") as private:
+            result = self.request(trial, **{"x-vercel-oidc-token": "token-marker"})
+            self.assertTrue(result["recipes"])
+            self.assertTrue(result["line"])
+            self.assertEqual(result, self.request(trial))
+            self.assertEqual(result["source"], "example")
+            measured = self.request({**trial, "measurements": result["measurements"]})
+            self.assertEqual(measured["source"], "measured")
+            self.assertEqual(measured["days"], result["days"])
+            self.request(trial, Origin="https://elsewhere.invalid", status=403)
+            for extra in ({"audio": [0]}, {"measurements": {"pcm": [0]}}, {"action": "session"},
+                          {"model": "gemini"}, {"transcript": "synthetic"}):
+                self.request({**trial, **extra}, status=400)
+            gateway.assert_not_called()
+            private.assert_not_called()
+            self.stream.assert_not_called()
+
     def test_identity_and_interests_stay_local_with_a_gateway_model_selected(self):
         for message in ("What's your name?", "What are you curious about?"):
             request = {**TURN, "message": message}
@@ -244,12 +263,13 @@ class PackageTests(unittest.TestCase):
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
                 "studio.html", "studio.css", "studio.mjs",
                 "becoming.css", "becoming.mjs", "becoming-audio.mjs",
+                "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-                "entities", "studio", "becoming",
+                "entities", "studio", "becoming", "rehearsal",
                 "personal", "private_api", "private_store",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
@@ -268,6 +288,10 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(headers["Permissions-Policy"], "microphone=()")
                 else:
                     self.assertNotIn("microphone=()", headers.get("Permissions-Policy", ""))
+            worker = next(h for h in config["headers"] if h["source"] == r"/rehearsal-worker\.mjs")
+            policy = next(h["value"] for h in worker["headers"] if h["key"] == "Content-Security-Policy")
+            self.assertIn("script-src 'self' 'wasm-unsafe-eval';", policy)
+            self.assertIn("connect-src 'self'", policy)
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
             expected["/social"] = "/social.html"
@@ -275,7 +299,7 @@ class PackageTests(unittest.TestCase):
             expected["/continuity"] = "/continuity.html"
             expected["/studio"] = "/studio.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
-                             for name in set(talk.MODULES) | {"chimera/chimera.wasm",
+                             for name in set(talk.MODULES) | {"melody.mjs", "performance-score.mjs", "chimera/chimera.wasm",
                               "chimera/cmudict.txt", "chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}})
             self.assertEqual(routes, expected)
             subprocess.run([sys.executable, "-BE", "-c", "from api.lumen import handler"],

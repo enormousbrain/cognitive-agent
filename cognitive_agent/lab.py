@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import continuity_store, social_store, studio, study_api, talk
+from . import continuity_store, rehearsal, social_store, studio, study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -295,8 +295,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         if self.path == "/studio":
             self.send_header("Permissions-Policy", "microphone=()")
-        extra = " 'wasm-unsafe-eval'" if self.path in ("/talk", "/private", "/studio") else ""
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'" + extra + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+        # A dedicated module worker has its own policy when compiling Chimera.
+        wasm = self.path in ("/talk", "/private", "/studio", "/rehearsal-worker.mjs")
+        extra = " 'wasm-unsafe-eval'" if wasm else ""
+        worker = "worker-src 'self'; " if self.path == "/studio" else ""
+        self.send_header("Content-Security-Policy", (
+            f"default-src 'self'; script-src 'self'{extra}; style-src 'self' 'unsafe-inline'; "
+            f"connect-src 'self'; {worker}frame-ancestors 'none'"))
         self.end_headers()
         self.wfile.write(payload)
 
@@ -345,6 +350,11 @@ class Handler(BaseHTTPRequestHandler):
                   "/becoming.css": ("becoming.css", "text/css"),
                   "/becoming.mjs": ("becoming.mjs", "application/javascript"),
                   "/becoming-audio.mjs": ("becoming-audio.mjs", "application/javascript"),
+                  "/rehearsal.css": ("rehearsal.css", "text/css"),
+                  "/rehearsal.mjs": ("rehearsal.mjs", "application/javascript"),
+                  "/rehearsal-worker.mjs": ("rehearsal-worker.mjs", "application/javascript"),
+                  "/rehearsal-render.mjs": ("rehearsal-render.mjs", "application/javascript"),
+                  "/rehearsal-ear.mjs": ("rehearsal-ear.mjs", "application/javascript"),
                   "/talk": ("lumen.html", "text/html"),
                   "/lumen.css": ("lumen.css", "text/css"),
                   "/lumen.js": ("lumen.js", "application/javascript"),
@@ -383,6 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/lumen":
                 if isinstance(payload, dict) and payload.get("op") == "studio":
                     self.send_json(200, studio.evaluate(payload))
+                elif isinstance(payload, dict) and payload.get("op") == "rehearsal":
+                    self.send_json(200, rehearsal.evaluate(payload))
                 elif payload == {"op": "private", "action": "session"}:
                     self.send_json(200, {"enabled": False, "email": None})
                 else:

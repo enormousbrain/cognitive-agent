@@ -8,17 +8,18 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from cognitive_agent.talk import MODULES, PHYSICAL
+from cognitive_agent.talk import ASSETS
 from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
           "studio.html", "studio.css", "studio.mjs",
           "becoming.css", "becoming.mjs", "becoming-audio.mjs",
+          "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-          "entities", "studio", "becoming",
+          "entities", "studio", "becoming", "rehearsal",
           "personal", "private_api", "private_store",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
@@ -73,7 +74,7 @@ def build(output, bundle_supabase=False):
                 for path in ("/", "/cognitive-agent", "/talk")]
     rewrites.extend({"source": "/" + page, "destination": "/" + page + ".html"}
                     for page in ("social", "continuity", "private", "studio"))
-    assets = set(MODULES) | set(PHYSICAL) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
+    assets = set(ASSETS) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
     rewrites.extend({"source": f"/organism/{name}",
                      "destination": f"https://organism-eight.vercel.app/{name}"}
                     for name in sorted(assets))
@@ -83,7 +84,12 @@ def build(output, bundle_supabase=False):
         "outputDirectory": "public",
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
-        "headers": [page_headers("private", speech=True), page_headers("studio", speech=True)],
+        "headers": [page_headers("private", speech=True), page_headers("studio", speech=True),
+                    {"source": "/rehearsal-worker\\.mjs", "headers": [
+                        {"key": "Content-Security-Policy", "value": (
+                            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")},
+                        {"key": "Cache-Control", "value": "private, no-store"},
+                    ]}],
     }
     (output / "vercel.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 

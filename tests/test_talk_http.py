@@ -270,6 +270,11 @@ class TalkHTTPTests(unittest.TestCase):
             (web / "bot-home.mjs").write_bytes(b"not public")
             (root / "outside.mjs").write_bytes(b"not public")
             self.assertEqual(self.request(path=path), b"// fixture")
+            for name in ("melody.mjs", "performance-score.mjs"):
+                self.assertNotIn(name, MODULES)
+                self.request(path="/organism/" + name, status=404)
+                (web / name).write_bytes(b"// optional rehearsal dependency")
+                self.assertEqual(self.request(path="/organism/" + name), b"// optional rehearsal dependency")
             for refused in ("/organism/bot-home.mjs", "/organism/../outside.mjs"):
                 self.request(path=refused, status=404)
             mic.unlink()

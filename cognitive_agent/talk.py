@@ -11,7 +11,7 @@ from .models import ChatCompletionsFaculty, ModelError, text_field
 
 MAX_TURNS = 80
 MAX_TIME = 7 * 86400
-# Only the dependencies of the duplex player may be mounted from another project.
+# Required by the duplex player when mounting a separate Organism checkout.
 MODULES = frozenset("""
 chimera-abi.mjs conversation-mic.mjs conversation-policy.mjs conversation-voice.mjs
 dsp.mjs expression.mjs formant-warp.mjs gestures.mjs libritts-examples.mjs listening.mjs
@@ -20,8 +20,10 @@ physical-worklet.mjs project.mjs prosody.mjs recorded-prosody.mjs register.mjs
 roll-edit.mjs score-plan.mjs speech-examples.mjs voice-lab.mjs word-expression.mjs
 worklet.mjs
 """.split())
+# Only the Studio rehearsal imports these. Older voice-only checkouts still work.
+REHEARSAL_MODULES = frozenset({"melody.mjs", "performance-score.mjs"})
 PHYSICAL = {"chimera/chimera.wasm": "application/wasm", "chimera/cmudict.txt": "text/plain"}
-ASSETS = {**dict.fromkeys(MODULES, "application/javascript"), **PHYSICAL}
+ASSETS = {**dict.fromkeys(MODULES | REHEARSAL_MODULES, "application/javascript"), **PHYSICAL}
 
 
 def asset(root, name):

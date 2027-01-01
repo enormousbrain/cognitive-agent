@@ -162,19 +162,25 @@ class LabTests(unittest.TestCase):
         for asset, mime in (("/studio", "text/html"), ("/studio.css", "text/css"),
                             ("/studio.mjs", "application/javascript"), ("/becoming.css", "text/css"),
                             ("/becoming.mjs", "application/javascript"),
-                            ("/becoming-audio.mjs", "application/javascript")):
+                            ("/becoming-audio.mjs", "application/javascript"),
+                            ("/rehearsal.css", "text/css"), ("/rehearsal.mjs", "application/javascript"),
+                            ("/rehearsal-worker.mjs", "application/javascript"),
+                            ("/rehearsal-render.mjs", "application/javascript"),
+                            ("/rehearsal-ear.mjs", "application/javascript")):
             with urlopen(base+asset) as response:
                 self.assertEqual(response.headers.get_content_type(), mime)
                 self.assertIn("no-store", response.headers["Cache-Control"])
                 policy = response.headers["Content-Security-Policy"]
-                scripts = "script-src 'self' 'wasm-unsafe-eval';" if asset == "/studio" else "script-src 'self';"
+                wasm = asset in ("/studio", "/rehearsal-worker.mjs")
+                scripts = "script-src 'self' 'wasm-unsafe-eval';" if wasm else "script-src 'self';"
                 self.assertIn(scripts, policy)
                 self.assertIn("connect-src 'self';", policy)
                 self.assertIn("frame-ancestors 'none'", policy)
                 if asset == "/studio":
                     self.assertEqual(response.headers["Permissions-Policy"], "microphone=()")
+                    self.assertIn("worker-src 'self';", policy)
                 self.assertTrue(response.read())
-        for path in ("/becoming.py", "/becoming.json", "/organism/becoming.mjs"):
+        for path in ("/becoming.py", "/becoming.json", "/organism/becoming.mjs", "/rehearsal.py", "/rehearsal.wav"):
             with self.assertRaises(HTTPError) as exc:
                 urlopen(base+path)
             self.assertEqual(exc.exception.code, 404)
@@ -204,6 +210,28 @@ class LabTests(unittest.TestCase):
                     with self.assertRaises(HTTPError) as exc:
                         replay(**extra)
                     self.assertEqual(exc.exception.code, status)
+            talk.assert_not_called()
+            database.assert_not_called()
+
+    def test_rehearsal_routes_only_synthetic_requests(self):
+        base = self.lab_server()
+        trial = dict(op="rehearsal", version=1, history="different", listener="none", measurements={})
+
+        def post(origin=base, **updates):
+            req = Request(base+"/api/lumen", json.dumps({**trial, **updates}).encode(),
+                          {"Content-Type": "application/json", "Origin": origin})
+            with urlopen(req) as response:
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                return json.load(response)
+
+        with patch("cognitive_agent.lab.talk.respond") as talk, patch("sqlite3.connect") as database:
+            self.assertTrue(post()["recipes"])
+            for extra, status in (({"audio": [0]}, 400), ({"measurements": {"pcm": [0]}}, 400),
+                                  ({"transcript": "synthetic"}, 400), ({"model": "mock"}, 400),
+                                  ({"origin": "https://elsewhere.invalid"}, 403)):
+                with self.subTest(extra=extra), self.assertRaises(HTTPError) as exc:
+                    post(**extra)
+                self.assertEqual(exc.exception.code, status)
             talk.assert_not_called()
             database.assert_not_called()
 

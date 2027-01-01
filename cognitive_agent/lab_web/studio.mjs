@@ -1,5 +1,6 @@
 // This page plays the reference host's observations. It never simulates a score.
 import {createGallery, dailyGuide, journeys} from "./becoming.mjs";
+import {createRehearsal} from "./rehearsal.mjs";
 
 const key = "cognitive-lab.studio.v1";
 const titles = {
@@ -332,9 +333,19 @@ async function start() {
   let preset = "becoming", events = presets.becoming, frames = initial.frames, step = 0;
   let timer = null, busy = false, lastDraw = 0, custom = [], saved = true;
   const gallery = createGallery(cards, {pause:stop, move:jump});
+  let rehearsal;
+  function hearing() {
+    interrupt();
+    $("#studio").hidden = true;
+    $("#preset").value = "hearing";
+    put($("#intro"), "Hearing myself · What sounds right to me? What would I change for someone else?");
+    rehearsal ??= createRehearsal();
+    rehearsal.open();
+    window.history.replaceState(null, "", "#hearing");
+  }
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   function animate(ms) {
-    if (ms - lastDraw >= 50 && !document.hidden) {
+    if (ms - lastDraw >= 50 && !document.hidden && !$("#studio").hidden) {
       lastDraw = ms;
       cards.forEach(({draw}, i) => draw(frames[step].entities[i], motion.matches ? 0 : ms * .00046));
     }
@@ -443,10 +454,18 @@ async function start() {
     ({social:"confidence", promise:"excitement"})[name] || "auto";
   $("#preset").onchange = event => {
     const next = event.target.value;
+    if (next === "hearing") return hearing();
+    if ($("#studio").hidden) {
+      rehearsal.hide();
+      $("#studio").hidden = false;
+      window.history.replaceState(null, "", location.pathname);
+      show();
+    }
     const keep = [comparable,journeys].some(group => group.includes(next) && group.includes(preset));
     $("#metric").value = metricFor(next);
     load(next, next === "custom" ? custom : presets[next], keep ? step : next === "custom" ? custom.length : 0);
   };
+  $("#open-hearing").onclick = hearing;
   $("#play").onclick = () => {
     gallery.stop();
     if (timer) return stop();
@@ -489,6 +508,7 @@ async function start() {
     show();
     error("The saved run couldn’t be loaded. Choose a new experiment.");
   }
+  if (location.hash === "#hearing") hearing();
   if (!motion.matches) requestAnimationFrame(animate);
 }
 

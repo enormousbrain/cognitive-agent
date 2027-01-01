@@ -7,6 +7,7 @@
 <title>Entity Studio · Cognitive Lab</title>
 <link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/becoming.css">
+<link rel="stylesheet" href="/rehearsal.css">
 <script type="module" src="/studio.mjs"></script>
 </head>
 <body>
@@ -20,6 +21,7 @@
       <p id="intro">Two minds start alike. Change their experiences and watch what they choose.</p></div>
     <label class="experiment">Experiment
       <select id="preset" disabled>
+        <option value="hearing">Hearing myself · Voice rehearsals</option>
         <option value="becoming">Becoming · 30 days</option>
         <option value="together">Becoming · Same experiences</option>
         <option value="reverse">Becoming · Swap histories</option>
@@ -35,6 +37,52 @@
   </div>
   <div id="error" role="alert" hidden></div>
   <p id="loading" role="status">Preparing both entities…</p>
+  <div id="listening-lab" hidden>
+    <section class="deck" aria-label="Hearing myself">
+      <div class="recorder">
+        <div><span class="tag">Rehearsal line</span><h2 id="line">“I want to try that again.”</h2></div>
+        <label>Experiences
+          <select id="trajectories">
+            <option value="different">Different paths</option><option value="same">Same experiences</option>
+            <option value="swap">Swap histories</option>
+          </select>
+        </label>
+        <label>Mira’s request · day 16
+          <select id="request">
+            <option value="none">No feedback</option><option selected>Velvet</option>
+            <option>Giant</option><option>Moth</option>
+          </select>
+        </label>
+      </div>
+      <div class="shuttle">
+        <button class="bright" id="audition" disabled>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8v4M6 4v12M10 1v18M14 5v10M18 8v4"/></svg>
+          Hear rehearsals
+        </button>
+        <button id="endings" disabled>Hear both choices</button>
+        <div class="position">
+          <input type="range" min="0" max="30" value="30" id="practice-day" aria-label="Rehearsal day">
+          <output for="practice-day" id="day-label">Day 30</output>
+        </div>
+      </div>
+      <div class="take-status"><span role="status" id="hearing-note">Preparing the voices…</span><span id="instrument"></span></div>
+    </section>
+    <div id="practice-pair" class="twins" hidden></div>
+    <section id="practice-history" class="comparison" hidden>
+      <div class="bar"><h2>Private choices over time</h2><span class="tag">30 days</span></div>
+      <p>Choose a day to hear a trial. The dots mark a new preference.</p>
+      <div id="decisions"></div>
+    </section>
+    <footer>
+      <details><summary>How the experiment works</summary>
+        <p>Both start on Velvet. Each uses the same sentence and calibrates three voices. Their experiences in Becoming shape a target for pitch, duration and inflection. Different histories can change that target. No voice is assigned to an entity or topic.</p>
+        <p>Each can try one alternative per reflection. A new inflection starts as a prediction. A pitch detector then checks the actual sound. A candidate needs to score over 3.5 points better on two consecutive reflections before it becomes a preference. Playback adds no votes.</p>
+        <p>From day 16, Mira can ask for a voice. Each can accommodate her if it costs at most 35 fit points. Try changing her request. The private choices will stay the same. These thresholds are experimental.</p>
+        <p>The curves show measured pitch over the waveform. Gaps indicate uncertain pitch. An internal quiet stretch of 120 ms or more counts as a pause. Fit uses duration, median pitch and the final pitch change. Brightness, pitch range and pauses are for inspection.</p>
+      </details>
+      <p>Synthetic speech only · No microphone or model calls · Audio stays in this tab. Only numeric measurements and experiment settings go to the lab.</p>
+    </footer>
+  </div>
   <div id="studio" hidden>
     <section class="deck" aria-label="Playback">
       <div class="transport">
@@ -64,6 +112,7 @@
         </div>
         <div class="ribbons" aria-hidden="true"></div>
       </div>
+      <button id="open-hearing">Hear them rehearse <span aria-hidden="true">→</span></button>
     </section>
     <section class="twins" aria-label="Entity comparison"></section>
     <section class="comparison">
@@ -112,6 +161,30 @@
     </footer>
   </div>
 </main>
+<template id="rehearsal-lane">
+  <article>
+    <div class="r-head">
+      <div><span class="tag r-theme"></span><h2></h2></div>
+      <span class="r-fit"></span>
+    </div>
+    <div class="r-scope">
+      <svg viewBox="0 0 480 94" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <i hidden></i>
+    </div>
+    <div class="r-stats"></div>
+    <div class="r-body">
+      <div class="r-choice"><div><span class="tag">Personal preference</span><strong></strong></div>
+        <button class="r-prefer">Listen</button></div>
+      <div class="r-choice"><div><span class="tag">With Mira</span><strong></strong></div>
+        <button class="r-social">Listen</button></div>
+      <p class="r-explain"></p>
+      <div class="r-trial">
+        <span class="tag"></span><p></p><button>Compare takes</button>
+      </div>
+      <details class="r-log"><summary>Intention &amp; measurements</summary><div></div></details>
+    </div>
+  </article>
+</template>
 <template id="lane">
   <article>
     <div class="portrait">
