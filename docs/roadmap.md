@@ -28,8 +28,8 @@ Acceptance: snapshot/load yields identical core state; restart recovers canonica
 
 Local implementation: evidence grouping, posterior confidence and uncertainty,
 topic salience/habituation, timed expectation outcomes, initial goal-switch
-penalty and persistent stop are implemented and tested. Calibration, a richer
-event ledger and the lab remain next increments.
+penalty and persistent stop are implemented and tested. Calibration and a richer
+event ledger remain next increments; the initial lab is implemented below.
 
 Add evidence provenance, correlated-source groups, confidence and uncertainty, topic-specific information gaps, habituation and information-value scoring. Add explicit event/window expectations and outcomes; preserve any legacy anticipation scalar as aggregate feature, not evidence of an outstanding expectation. Connect surprise, satisfaction, frustration and curiosity to goal scores; update affect from goal progress. Add decay, switching hysteresis, eligibility and governance enforcement.
 
@@ -42,7 +42,11 @@ Acceptance scenarios:
 
 ## 3 — Cognitive laboratory
 
-Build a local visual experiment runner using the actual reducer with injected virtual time; use a timeline, goal score breakdown, evidence and uncertainty inspection, affect curves, expectations, event editor, pause/step/accelerate and replay. Start with synthetic data and no model credentials. Export redacted scenarios; verify reproducibility, stable tie-breaking and resistance to rapid goal oscillation.
+Local implementation: [Cognitive Lab v1](cognitive-lab.md) is runnable with
+synthetic scenarios, replay and live scoring. Browser-level QA remains unverified
+in the available environment.
+
+Continue developing the local visual experiment runner using the actual reducer with injected virtual time; use a timeline, goal score breakdown, evidence and uncertainty inspection, affect curves, expectations, event editor, pause/step/accelerate and replay. Start with synthetic data and no model credentials. Export redacted scenarios; verify reproducibility, stable tie-breaking and resistance to rapid goal oscillation.
 
 ## 4 — Expressive conversational embodiment
 

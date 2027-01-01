@@ -1,0 +1,157 @@
+import json
+import threading
+import unittest
+from urllib.request import urlopen, Request
+from urllib.error import HTTPError
+from http.server import ThreadingHTTPServer
+
+from cognitive_agent.lab import evaluate, decision_frame, decision_record, PROFILE, GOALS, Handler, MAX_COMMANDS
+from cognitive_agent.core import initial_state, observe, advance, Goal, Governance
+
+
+def scenario(*commands):
+    return {"version": 1, "commands": list(commands)}
+
+
+class LabTests(unittest.TestCase):
+    def test_real_reducer_and_replay(self):
+        stimulus = {"kind": "stimulus", "novelty": 1, "relevance": 1}
+        tick = {"kind": "tick", "seconds": 120}
+        journal = scenario(stimulus, tick)
+        result = evaluate(journal)
+        s = observe(PROFILE, initial_state(PROFILE, 0, GOALS), {
+            "id": "event-0", "entity_id": PROFILE.entity_id, "at": 0,
+            "kind": "stimulus", "data": {"topic": "synthetic-claim", "novelty": 1, "relevance": 1}})
+        self.assertEqual(result["state"], advance(PROFILE, s, 120))
+        self.assertEqual(evaluate(json.loads(json.dumps(journal))), result)
+        self.assertEqual(result["timeline"][0]["selected"], "routine")
+        self.assertEqual(result["timeline"][1]["selected"], "investigate")
+
+    def test_evidence_and_habituation(self):
+        stimulus = {"kind": "stimulus", "novelty": 1, "relevance": 1}
+        support = {"kind": "evidence", "mode": "correlated", "quality": 1}
+        oppose = {"kind": "evidence", "mode": "oppose", "quality": 1}
+        first = evaluate(scenario(stimulus, support))
+        again = evaluate(scenario(stimulus, support, support))
+        self.assertEqual(first["belief"], again["belief"])
+        self.assertGreater(evaluate(scenario(stimulus, support, support, oppose))["belief"]["gap"], again["belief"]["gap"])
+        one = evaluate(scenario(stimulus))["state"]["drives"]["curiosity"]
+        two = evaluate(scenario(stimulus, stimulus))["state"]["drives"]["curiosity"]
+        self.assertAlmostEqual(two-one, .09)
+
+    def test_expectation_window_and_governance(self):
+        expect = {"kind": "expect", "delay": 60, "window": 30, "confidence": .8, "desirability": 1, "importance": 1}
+        tick = {"kind": "tick", "seconds": 60}
+        outcome = {"kind": "resolve", "index": 0, "outcome": "fulfilled"}
+        result = evaluate(scenario(expect, tick))
+        self.assertEqual(result["selected"], "prepare")
+        self.assertAlmostEqual(result["anticipation"]["expect-0"]["excitement"], .8)
+        self.assertEqual(evaluate(scenario(expect, tick, outcome))["state"]["expectations"]["expect-0"]["status"], "fulfilled")
+        self.assertEqual(evaluate(scenario(expect, {"kind": "tick", "seconds": 91}))["state"]["expectations"]["expect-0"]["status"], "expired")
+        with self.assertRaises(ValueError):
+            evaluate(scenario(expect, outcome))
+        self.assertIsNone(evaluate(scenario(expect, tick, {"kind": "stop"}))["selected"])
+        self.assertIsNone(evaluate(scenario(expect, tick, {"kind": "governance", "clear": False}))["selected"])
+
+    def test_perturbation_and_decay(self):
+        p = {"kind": "perturb", "channel": "interest", "value": 1}
+        result = evaluate(scenario(p, {"kind": "tick", "seconds": 120}))
+        self.assertEqual(result["state"]["affect"]["interest"], .5)
+        self.assertEqual(result["timeline"][1]["label"], "Lab perturbation: interest")
+        self.assertEqual(result["state"]["receipts"], {})
+
+    def test_rejects_invalid_journals(self):
+        for bad in [scenario({"kind": "tick", "seconds": -1}),
+                    scenario({"kind": "stimulus", "novelty": 2, "relevance": 1}),
+                    scenario({"kind": "perturb", "channel": "identity", "value": 1}),
+                    scenario({"kind": "stop", "text": "private input"}),
+                    scenario(*[{"kind": "stop"}]*(MAX_COMMANDS+1)),
+                    {"version": True, "commands": []}]:
+            with self.subTest(bad=str(bad)[:80]), self.assertRaises(ValueError):
+                evaluate(bad)
+
+    def test_decision_explains_actual_rank_change(self):
+        stimulus = {"kind": "stimulus", "novelty": 1, "relevance": 1}
+        initial = evaluate(scenario())
+        result = evaluate(scenario(stimulus))
+        d = result["decision"]
+        self.assertIsNone(initial["decision"]["previous"])
+        self.assertEqual(d["previous"], initial["decision"]["current"])
+        self.assertEqual(d["current"]["rank"], result["rank"])
+        self.assertEqual(d["command"], stimulus)
+        self.assertEqual(d["previous"]["selected"], "routine")
+        self.assertEqual(d["selection"]["winner"], "investigate")
+        for g in d["goals"]:
+            self.assertAlmostEqual(sum(t["delta"] for t in g["terms"].values()), g["after"] - g["before"])
+        eligible = [r for r in result["rank"] if r["eligible"]]
+        self.assertAlmostEqual(d["selection"]["margin"], eligible[0]["score"] - eligible[1]["score"])
+
+    def test_decision_records_gate_and_replay_without_revision_change(self):
+        stimulus = {"kind": "stimulus", "novelty": 1, "relevance": 1}
+        gate = {"kind": "governance", "clear": False}
+        before = evaluate(scenario(stimulus))
+        result = evaluate(scenario(stimulus, gate))
+        d = result["decision"]
+        self.assertEqual(d["previous"], before["decision"]["current"])
+        self.assertEqual(d["previous"]["revision"], d["current"]["revision"])
+        self.assertEqual(d["selection"]["rule"], "all_goals_blocked")
+        self.assertIsNone(d["selection"]["winner"])
+        self.assertEqual(d["step"], 2)
+        for g in d["goals"]:
+            self.assertTrue(g["eligible_before"])
+            self.assertFalse(g["eligible_after"])
+            self.assertEqual(g["reasons_after"], ["safety"])
+            self.assertAlmostEqual(g["before"], g["after"])
+        resumed = evaluate(scenario(stimulus, gate, {"kind": "governance", "clear": True}))
+        self.assertEqual(resumed["decision"]["previous"], d["current"])
+        self.assertEqual(resumed["decision"]["selection"]["winner"], "investigate")
+        self.assertEqual(evaluate(json.loads(json.dumps(scenario(stimulus, gate)))), result)
+
+    def test_decision_clock_outcome_and_completed_goals(self):
+        expectation = {"kind": "expect", "delay": 10, "window": 5,
+                       "confidence": .8, "desirability": 1, "importance": 1}
+        result = evaluate(scenario(expectation, {"kind": "tick", "seconds": 10}, {"kind": "tick", "seconds": 6}))
+        d = result["decision"]
+        self.assertEqual(d["previous"]["expectations"]["expect-0"], "pending")
+        self.assertEqual(d["current"]["expectations"]["expect-0"], "expired")
+        self.assertIn("expect-0", d["previous"]["anticipation"])
+        self.assertEqual(d["current"]["anticipation"], {})
+        completed = evaluate(scenario(*[{"kind": "progress", "goal_id": g.id, "progress": 1} for g in GOALS]))
+        self.assertEqual(completed["decision"]["selection"]["rule"], "all_goals_blocked")
+        self.assertIsNone(completed["decision"]["selection"]["margin"])
+
+    def test_decision_stable_tie_and_nonpositive_threshold(self):
+        gov = Governance(frozenset({"routine"}), False, True, True, True)
+        s = initial_state(PROFILE, 0, [Goal("b", "routine", .4), Goal("a", "routine", .4)])
+        tie = decision_record(None, decision_frame(s, gov), None, 0)["selection"]
+        self.assertEqual(tie["winner"], "a")
+        self.assertTrue(tie["tie_break"])
+        self.assertEqual(tie["margin"], 0)
+        s = initial_state(PROFILE, 0, [Goal("zero", "routine", 0)])
+        zero = decision_record(None, decision_frame(s, gov), None, 0)["selection"]
+        self.assertEqual(zero["rule"], "no_positive_eligible_score")
+        self.assertIsNone(zero["winner"])
+
+    def test_http_assets_and_api(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                for asset in ("/", "/style.css", "/app.js"):
+                    with urlopen(base+asset) as response:
+                        self.assertEqual(response.status, 200)
+                req = Request(base+"/api/evaluate", json.dumps(scenario()).encode(), {"Content-Type": "application/json"})
+                with urlopen(req) as response:
+                    self.assertEqual(json.load(response)["selected"], "routine")
+                bad = Request(base+"/api/evaluate", b'{}', {"Content-Type": "application/json"})
+                with self.assertRaises(HTTPError) as exc:
+                    urlopen(bad)
+                self.assertEqual(exc.exception.code, 400)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+if __name__ == "__main__":
+    unittest.main()

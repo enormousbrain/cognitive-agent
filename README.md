@@ -69,3 +69,13 @@ shows how curiosity changes its goal recommendation, and reopens its SQLite
 snapshot. [Reference implementation notes](docs/reference-core.md) describe the
 actual API, storage contract, test results and limitations.
 
+## Run the Cognitive Lab
+
+```sh
+python -m cognitive_agent.lab
+```
+
+Open http://127.0.0.1:8765. The local browser lab runs the actual Python
+reducer, with synthetic experiments, a controllable clock, live ranked
+proposals, affect and curiosity controls, evidence and expectation inspection,
+and a replayable event journal. See [Cognitive Lab](docs/cognitive-lab.md).
