@@ -293,7 +293,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        extra = " 'wasm-unsafe-eval'" if self.path in ("/talk", "/private") else ""
+        if self.path == "/studio":
+            self.send_header("Permissions-Policy", "microphone=()")
+        extra = " 'wasm-unsafe-eval'" if self.path in ("/talk", "/private", "/studio") else ""
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'" + extra + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(payload)
@@ -340,6 +342,9 @@ class Handler(BaseHTTPRequestHandler):
                   "/studio": ("studio.html", "text/html"),
                   "/studio.css": ("studio.css", "text/css"),
                   "/studio.mjs": ("studio.mjs", "application/javascript"),
+                  "/becoming.css": ("becoming.css", "text/css"),
+                  "/becoming.mjs": ("becoming.mjs", "application/javascript"),
+                  "/becoming-audio.mjs": ("becoming-audio.mjs", "application/javascript"),
                   "/talk": ("lumen.html", "text/html"),
                   "/lumen.css": ("lumen.css", "text/css"),
                   "/lumen.js": ("lumen.js", "application/javascript"),

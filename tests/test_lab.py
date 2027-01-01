@@ -160,12 +160,24 @@ class LabTests(unittest.TestCase):
     def test_studio_assets_and_stateless_replay(self):
         base = self.lab_server()
         for asset, mime in (("/studio", "text/html"), ("/studio.css", "text/css"),
-                            ("/studio.mjs", "application/javascript")):
+                            ("/studio.mjs", "application/javascript"), ("/becoming.css", "text/css"),
+                            ("/becoming.mjs", "application/javascript"),
+                            ("/becoming-audio.mjs", "application/javascript")):
             with urlopen(base+asset) as response:
                 self.assertEqual(response.headers.get_content_type(), mime)
                 self.assertIn("no-store", response.headers["Cache-Control"])
-                self.assertIn("script-src 'self';", response.headers["Content-Security-Policy"])
+                policy = response.headers["Content-Security-Policy"]
+                scripts = "script-src 'self' 'wasm-unsafe-eval';" if asset == "/studio" else "script-src 'self';"
+                self.assertIn(scripts, policy)
+                self.assertIn("connect-src 'self';", policy)
+                self.assertIn("frame-ancestors 'none'", policy)
+                if asset == "/studio":
+                    self.assertEqual(response.headers["Permissions-Policy"], "microphone=()")
                 self.assertTrue(response.read())
+        for path in ("/becoming.py", "/becoming.json", "/organism/becoming.mjs"):
+            with self.assertRaises(HTTPError) as exc:
+                urlopen(base+path)
+            self.assertEqual(exc.exception.code, 404)
 
         def replay(origin=base, **changes):
             trial = {"op": "studio", "version": 1, "events": [], **changes}
@@ -180,8 +192,13 @@ class LabTests(unittest.TestCase):
             self.assertEqual(result["frames"][0]["at"], 0)
             self.assertEqual(len(result["frames"][0]["entities"]), 2)
             self.assertEqual(replay(events=[["time", 60]])["frames"][-1]["at"], 60)
+            events = result["presets"]["becoming"]
+            self.assertEqual(sum(event[0] == "day" for event in events), 30)
+            self.assertEqual(len(replay(events=events)["frames"]), len(events) + 1)
             self.assertEqual(replay(), result)
             for extra, status in (({"events": None}, 400), ({"model": "mock"}, 400),
+                                  ({"voice": "Moth"}, 400),
+                                  ({"events": [["day", {"preset": "Moth"}, "robot"]]}, 400),
                                   ({"origin": "https://elsewhere.invalid"}, 403)):
                 with self.subTest(extra=extra):
                     with self.assertRaises(HTTPError) as exc:

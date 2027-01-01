@@ -95,10 +95,15 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(len(result["frames"][0]["entities"]), 2)
             progress = self.request({**trial, "events": [["time", 60], ["restart"]]})
             self.assertEqual(progress["frames"][-1]["at"], 60)
+            events = result["presets"]["becoming"]
+            playback = self.request({**trial, "events": events}, **{"x-vercel-oidc-token": "token-marker"})
+            self.assertEqual(len(playback["frames"]), len(events) + 1)
             self.assertEqual(self.request(trial, **{"x-vercel-oidc-token": "token-marker"}), result)
             self.request(trial, Origin="https://elsewhere.invalid", status=403)
             self.request(trial, **{"Content-Type": "text/plain"}, status=400)
-            for extra in ({"model": "gemini"}, {"action": "session"}, {"events": {}}, {"version": 2}):
+            for extra in ({"model": "gemini"}, {"action": "session"}, {"events": {}}, {"version": 2},
+                          {"voice": "Moth"}, {"transcript": "synthetic"},
+                          {"events": [["day", "robot", {"voice": "Moth"}]]}):
                 self.request({**trial, **extra}, status=400)
             gateway.assert_not_called()
             private.assert_not_called()
@@ -238,6 +243,7 @@ class PackageTests(unittest.TestCase):
             assets = {"public/" + name for name in (
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
                 "studio.html", "studio.css", "studio.mjs",
+                "becoming.css", "becoming.mjs", "becoming-audio.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
@@ -256,10 +262,12 @@ class PackageTests(unittest.TestCase):
                 self.assertIn("no-store", headers["Cache-Control"])
                 self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
                 self.assertIn("connect-src 'self'", headers["Content-Security-Policy"])
+                self.assertIn("script-src 'self' 'wasm-unsafe-eval';", headers["Content-Security-Policy"])
+                self.assertIn("worker-src 'self' blob:;", headers["Content-Security-Policy"])
                 if page == "studio":
-                    self.assertIn("script-src 'self';", headers["Content-Security-Policy"])
+                    self.assertEqual(headers["Permissions-Policy"], "microphone=()")
                 else:
-                    self.assertIn("'wasm-unsafe-eval'", headers["Content-Security-Policy"])
+                    self.assertNotIn("microphone=()", headers.get("Permissions-Policy", ""))
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
             expected["/social"] = "/social.html"
