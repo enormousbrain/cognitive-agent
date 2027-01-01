@@ -111,3 +111,10 @@ model swap experiments, the advisory output contract and current limitations.
 The deterministic decision inspector remains independent of the model; each
 model turn is recorded at the same clock and revision, while explicit
 approval consumes a separate journal step.
+
+## Faculty arbitration (increment 4)
+
+The [cognitive kernel architecture](cognitive-kernel.md) describes the
+synthetic faculty panel, score components, hard gates and follow-up work.
+This is a pure recommendation layer, not a real model selector or dispatch
+path. Journal requests preserve state and replay exactly.
