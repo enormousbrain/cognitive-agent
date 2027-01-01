@@ -526,13 +526,20 @@ async function attach() {
 }
 
 function bind() {
+  function showVerification() {
+    $('sent-to').textContent = $('email').value.trim();
+    gate('verify');
+    $('code').focus();
+  }
+  $('existing').onclick = () => {
+    if ($('login').reportValidity()) showVerification();
+  };
   $('login').onsubmit = event => {
     event.preventDefault();
     const email = $('email').value.trim();
     auth(async () => {
       await client.requestCode(email);
-      $('sent-to').textContent = email;
-      gate('verify');
+      showVerification();
     }).then(() => $('code').focus());
   };
   $('verify').onsubmit = event => {
@@ -549,7 +556,7 @@ function bind() {
   $('sign-out').onclick = () => auth(async () => {
     try {
       await client.signOut();
-      account({email:null});
+      account(await client.session());
     } catch {
       gate('retry', 'Sign-out could not be confirmed. Check the connection and retry.');
     }

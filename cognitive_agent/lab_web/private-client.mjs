@@ -3,7 +3,7 @@
 const messages = {
   email: 'Enter a valid email address.',
   delivery: 'The email could not be sent. For a lab preview use your Supabase team email.',
-  code: 'Check the latest code or request another one.',
+  code: 'Use the latest unopened sign-in link or code for this address. If it expired, request another email.',
   rate: 'Email rate limit reached. Please try again later.',
   auth: 'Your sign-in has changed or expired. Sign in again.',
   busy: 'Lumen is active elsewhere. End that session or wait 75 seconds after closing it.',
@@ -18,6 +18,21 @@ function failure(code) {
   return Object.assign(Error(messages[code] || messages.store), {code});
 }
 
+// Only the project's single-use email proof belongs in the verification
+// request. Never load the URL, follow a redirect or send the link itself.
+function emailProof(value, origin) {
+  let url;
+  try { url = new URL(value); } catch { throw failure('code'); }
+  const params = url.searchParams;
+  const proof = params.get('token');
+  if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password ||
+      url.pathname !== '/auth/v1/verify' || url.hash || params.getAll('type').length !== 1 ||
+      !['signup','magiclink','email'].includes(params.get('type')) ||
+      params.getAll('token').length !== 1 || !/^[A-Za-z0-9_-]{32,128}$/.test(proof))
+    throw failure('code');
+  return proof;
+}
+
 function deviceId() {
   // Some otherwise capable mobile browsers lack randomUUID.
   const data = crypto.getRandomValues(new Uint8Array(16));
@@ -29,7 +44,7 @@ function deviceId() {
 
 export function privateClient({onLost, request = fetch, makeId = deviceId,
   now = () => Date.now(), later = setTimeout, clear = clearTimeout}) {
-  let account, current, queue = Promise.resolve();
+  let account, authOrigin, current, queue = Promise.resolve();
   function sequence(work) {
     const next = queue.then(work);
     queue = next.catch(() => {});
@@ -84,11 +99,12 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
   function owned(action, fields, signal) {
     const lease = current;
     return sequence(async () => {
-      if (!lease || lease !== current) throw failure('lost');
+      if (!lease || lease !== current || (lease.closing && action !== 'commit')) throw failure('lost');
       const started = now();
       try {
         if (started >= lease.until) throw failure('lost');
-        const result = await send(action, {...fields, ...lease.claim, revision: lease.revision}, {signal});
+        const result = await send(action, {...fields, ...lease.claim, revision: lease.revision},
+          {signal, keepalive: action === 'commit'});
         if (action !== 'turn') renew(lease, action === 'check' ? result.state : result, started);
         if (lease !== current) throw failure('lost');
         return result;
@@ -102,18 +118,29 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
   function leave() {
     const lease = current;
     if (!lease) return Promise.resolve();
-    stop(lease);
-    return sequence(() => send('leave', lease.claim, {keepalive:true}));
+    // pagehide can enqueue an interrupted delivery and leave in the same
+    // task. Drain that receipt under the original deadline before release.
+    // Requests made after leave are queued behind stop and fail closed.
+    if (!lease.closing) {
+      lease.closing = sequence(() => {
+        stop(lease);
+        return send('leave', lease.claim, {keepalive:true});
+      });
+    }
+    return lease.closing;
   }
   return {
     session: () => sequence(async () => {
       const data = await send('session', {});
       account = data.account;
+      authOrigin = data.authOrigin;
       return data;
     }),
     requestCode: email => sequence(() => send('code', {email})),
     signIn: (email, code) => sequence(async () => {
-      const data = await send('verify', {email, code});
+      const data = /^[0-9]{6,12}$/.test(code)
+        ? await send('verify', {email, code})
+        : await send('verifyLink', {email, tokenHash: emailProof(code, authOrigin)});
       account = data.account;
       return data;
     }),

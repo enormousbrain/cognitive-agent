@@ -51,7 +51,8 @@ def _turn(handler, data, memory, now, faculties, token):
     talk.stream(handler, frames, cancelled)
 
 
-_AUTH = {"session": set(), "code": {"email"}, "verify": {"email", "code"}, "signout": set()}
+_AUTH = {"session": set(), "code": {"email"}, "verify": {"email", "code"},
+         "verifyLink": {"email", "tokenHash"}, "signout": set()}
 _ATTACHED = {"heartbeat": set(), "check": {"quiet"}, "forget": set(),
              "edit": {"id", "text"}, "turn": {"message", "model", "history"},
              "commit": {"message", "reply", "cut"}}
@@ -79,12 +80,14 @@ def _handle(handler, data, faculties, token):
         except Fault as exc:
             if exc.status != 401:
                 raise
-            return {"enabled": True, "email": None}
+            return {"enabled": True, "email": None, "authOrigin": config[0]}
     if action == "code":
         store.request(data["email"])
         return {"ok": True}
     if action == "verify":
         return store.verify(data["email"], data["code"])
+    if action == "verifyLink":
+        return store.verify(data["email"], data["tokenHash"], link=True)
     if action == "signout":
         store.sign_out()
         return {"ok": True}

@@ -40,6 +40,32 @@ function demo() {
     }};
 }
 
+test('only a proof for the configured project reaches email verification', async () => {
+  const origin = 'https://lab.example.invalid', proof = 'b'.repeat(56);
+  const email = 'mira@example.invalid', calls = [];
+  const client = privateClient({request:async (url, opts) => {
+    assert.equal(url, '/api/lumen');
+    const body = JSON.parse(opts.body);
+    calls.push(body);
+    return new Response(JSON.stringify(body.action === 'session'
+      ? {enabled:true, email:null, authOrigin:origin} : {account:'owner', email}));
+  }});
+  const link = origin + '/auth/v1/verify?token=' + proof + '&type=signup';
+  await client.session();
+  for (const bad of [link.replace('lab.', 'other.'), link.replace('https:', 'http:'),
+    link.replace('lab.', 'user@lab.'), link.replace('signup','recovery'), link + '&type=email',
+    link.replace('/verify','/other'), link + '#fragment', link + '&token=' + proof, '123']) {
+    await assert.rejects(client.signIn(email, bad), {code:'code'});
+  }
+  assert.equal(calls.length,1);
+  for (const type of ['signup','magiclink','email']) {
+    await client.signIn(email, link.replace('signup', type) + '&redirect_to=https://other.invalid/');
+    assert.deepEqual(calls.at(-1), {op:'private',action:'verifyLink',email,tokenHash:proof});
+  }
+  await client.signIn(email,'123456');
+  assert.deepEqual(calls.at(-1), {op:'private',action:'verify',email,code:'123456'});
+});
+
 test('one attachment serializes writes and never accepts browser-supplied identity or history', async () => {
   const {client, calls, pending} = demo();
   await assert.rejects(client.attach(), {code:'auth'});
@@ -85,4 +111,42 @@ test('a suspended tab cannot deliver or write after its local deadline', async (
   await assert.rejects(client.check(15), {code:'lost'});
   assert.equal(lost.length, 1);
   assert.equal(calls.length, 2);
+});
+
+test('pagehide drains only the already-queued delivery before releasing the device', async () => {
+  const calls = [];
+  const state = {now:1, expires:76, revision:4};
+  const client = privateClient({
+    onLost: assert.fail, makeId: () => 'phone',
+    request: async (url, options) => {
+      const body = JSON.parse(options.body);
+      calls.push({...body, keepalive: options.keepalive});
+      return Response.json(body.action === 'session' ? {account:'owner'} :
+        body.action === 'commit' ? {...state, revision:5} : state);
+    }
+  });
+  await client.session();
+  await client.attach(true);
+  // Reproduce stop() and leave(true) before the first microtask runs.
+  const cut = client.commit({message:null, reply:'How did', cut:true});
+  const release = client.leave();
+  const duplicate = client.leave();
+  const late = client.commit({message:null, reply:'How did it go?', cut:false});
+  await Promise.all([cut, release, duplicate, assert.rejects(late, {code:'lost'})]);
+  assert.deepEqual(calls.map(c => c.action), ['session','attach','commit','leave']);
+  assert.deepEqual(calls.slice(2).map(c => c.keepalive), [true,true]);
+  assert.equal(calls[2].reply, 'How did');
+  assert.equal(calls[2].cut, true);
+  assert.equal(calls[2].revision, 4);
+  assert.equal(calls[2].device, calls[3].device);
+});
+
+test('leaving cancels an unstarted return check without reserving a question', async () => {
+  const {client, calls, pending} = demo();
+  await client.session();
+  await client.attach(true);
+  const check = client.check(14);
+  await Promise.all([client.leave(), assert.rejects(check, {code:'lost'})]);
+  assert.deepEqual(calls.map(c => c.action), ['session','attach','leave']);
+  assert.equal(pending.size,0);
 });

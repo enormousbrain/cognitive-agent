@@ -51,7 +51,8 @@ class handler(BaseHTTPRequestHandler):
         if self.path != "/api/lumen":
             return self.send_json(404, {"error": "Not found"})
         faculties, _ = self.gateway()
-        self.send_json(200, talk.metadata(faculties, organism=True, physical=True, hosted=True))
+        metadata = talk.metadata(faculties, organism=True, physical=True, hosted=True)
+        self.send_json(200, {**metadata, "privateEnabled": private_api.configuration() is not None})
 
     def do_POST(self):
         if self.path != "/api/lumen":

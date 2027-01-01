@@ -57,6 +57,14 @@ class PreviewTests(unittest.TestCase):
             conn.close()
 
     def test_private_mode_requires_its_own_configuration(self):
+        self.assertFalse(self.request()["privateEnabled"])
+        config = {"LUMEN_SUPABASE_URL": "https://" + "v" * 20 + ".supabase.co",
+                  "LUMEN_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_" + "K" * 32}
+        with patch.dict(os.environ, config):
+            meta = self.request()
+            self.assertTrue(meta["privateEnabled"])
+            for value in config.values():
+                self.assertNotIn(value, json.dumps(meta))
         request = {"op": "private", "action": "session"}
         self.assertEqual(self.request(request), {"enabled": False, "email": None})
         self.request(request, status=403, Origin="https://elsewhere.invalid")
