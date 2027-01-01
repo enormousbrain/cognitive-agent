@@ -1,0 +1,137 @@
+"""Exercise the isolated preview locally without a deployment or provider calls."""
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import unittest
+from unittest.mock import patch
+
+from cognitive_agent import talk
+from deploy.lumen import handler
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TURN = {"op": "turn", "now": 0, "turns": [], "message": "What's your name?",
+        "history": False, "model": "gemini"}
+HOST = "preview.invalid"
+
+
+class PreviewTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, {"VERCEL": "1", "VERCEL_ENV": "preview"}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        stream = patch.object(talk, "stream_reply", return_value=["An", " answer."])
+        self.stream = stream.start()
+        self.addCleanup(stream.stop)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.port = server.server_port
+        thread = threading.Thread(target=server.serve_forever, args=(.01,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+    def request(self, data=None, *, path="/api/lumen", status=200, **headers):
+        request_headers = {"Host": HOST, "Origin": "https://" + HOST,
+                           "Content-Type": "application/json", **headers}
+        if data is not None and not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("GET" if data is None else "POST", path, data, request_headers)
+            response = conn.getresponse()
+            body = response.read()
+            self.assertEqual(response.status, status, body[:200])
+            self.assertIn("no-store", response.getheader("Cache-Control", ""))
+            self.assertNotIn(b"token-marker", body)
+            if "ndjson" in response.getheader("Content-Type"):
+                return [json.loads(line) for line in body.splitlines()]
+            return json.loads(body)
+        finally:
+            conn.close()
+
+    def test_mock_and_observer_without_credentials(self):
+        config = self.request()
+        self.assertTrue(config["hosted"] and config["organism"])
+        self.assertTrue(config["physical"])
+        self.assertEqual([m["label"] for m in config["models"]], ["mock"])
+        view = self.request({"op": "view", "now": 0, "turns": []})
+        self.assertEqual(view["view"], config["view"])
+        result = self.request({**TURN, "model": "mock"})
+        self.assertIn("view", result[0])
+        self.assertEqual(result[-1], {"done": True})
+        self.request(TURN, status=400, Authorization="Bearer token-marker")
+        self.stream.assert_not_called()
+
+    def test_only_fixed_gateway_and_per_request_preview_credential(self):
+        injected = {"x-vercel-oidc-token": "token-marker"}
+        config = self.request(**injected)
+        self.assertEqual(config["models"][-1],
+                         {"label": "gemini", "name": "google/gemini-3.5-flash-lite", "remote": True})
+        records = self.request(TURN, **injected)
+        self.assertIn("view", records[0])
+        self.assertEqual(records[1:], [{"text": "An"}, {"text": " answer."}, {"done": True}])
+        faculty = self.stream.call_args.args[0]
+        self.assertEqual(faculty.endpoint, "https://ai-gateway.vercel.sh/v1/chat/completions")
+        self.assertEqual(faculty.model, "google/gemini-3.5-flash-lite")
+        self.assertEqual(self.stream.call_args.kwargs["token"], "token-marker")
+        self.request(TURN, status=400)
+        self.assertNotIn("VERCEL_OIDC_TOKEN", os.environ)
+        del os.environ["VERCEL"]
+        self.request(TURN, status=400, **injected)
+        os.environ["VERCEL_OIDC_TOKEN"] = "server-token-marker"
+        self.request(TURN)
+        self.assertEqual(self.stream.call_args.kwargs["token"], "server-token-marker")
+        os.environ["VERCEL"] = "1"
+        for mode in ("production", "development", ""):
+            os.environ["VERCEL_ENV"] = mode
+            self.request(TURN, status=400, **injected)
+        self.assertEqual(self.stream.call_count, 2)
+
+    def test_rejects_cross_origin_overrides_and_malformed_bodies(self):
+        os.environ["VERCEL_OIDC_TOKEN"] = "token-marker"
+        for origin in ("", "http://" + HOST, "https://elsewhere.invalid", "null"):
+            self.request(TURN, status=403, Origin=origin)
+        self.request(TURN, status=403, Host=HOST + "/bad", Origin="https://" + HOST + "/bad")
+        for data in (None, TURN):
+            self.request(data, path="/api/other", status=404)
+        self.request(TURN, status=400, **{"Content-Type": "text/plain"})
+        for key in ("endpoint", "token", "model", "key_env", "apiKey"):
+            self.request({**TURN, key: "https://elsewhere.invalid"}, status=400)
+        for raw in (b"{", b"\xff", b"[]", b"[" * 2000):
+            self.request(raw, status=400)
+        self.request(TURN, status=400, **{"Content-Length": "256001"})
+        self.stream.assert_not_called()
+
+
+class PackageTests(unittest.TestCase):
+    def test_standalone_build_with_only_allowlisted_files_and_rewrites(self):
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            command = [sys.executable, "-B", str(ROOT / "scripts/build_lumen_preview.py"), tmp]
+            subprocess.run(command, check=True)
+            assets = {"public/" + name for name in ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs")}
+            python = {"cognitive_agent/" + name + ".py" for name in (
+                "__init__", "core", "store", "models", "lumen", "lumen_stream", "talk",
+                "study", "study_probes", "meeting", "loan")}
+            self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
+                             assets | python | {"vercel.json", "api/lumen.py"})
+            config = json.loads((dest / "vercel.json").read_text())
+            self.assertEqual(config["outputDirectory"], "public")
+            routes = {row["source"]: row["destination"] for row in config["rewrites"]}
+            expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
+            expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
+                             for name in set(talk.MODULES) | {"chimera/chimera.wasm",
+                              "chimera/cmudict.txt", "chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}})
+            self.assertEqual(routes, expected)
+            subprocess.run([sys.executable, "-BE", "-c", "from api.lumen import handler"],
+                           cwd=tmp, check=True)
+            rerun = subprocess.run(command, capture_output=True)
+            self.assertNotEqual(rerun.returncode, 0)
+            self.assertIn(b"empty output directory", rerun.stderr)
