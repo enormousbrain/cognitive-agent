@@ -86,10 +86,16 @@ changing the cognitive engine, see [Conversational faculties](docs/model-adapter
 
 ### Entity Studio
 
-Open [Entity Studio](http://127.0.0.1:8765/studio) and run **Different paths**.
-Lumen and Sol have the same starting traits. Give them different experiences,
-advance a day, restart both, then ask the same question. Switch to **Swap
-histories** or **Identical experiences** at the same step to check the cause.
+Open [Entity Studio](http://127.0.0.1:8765/studio) and choose **Becoming · 30 days**.
+Lumen and Sol start with the same traits and voice. Click **Hear evolution**
+to compare the same sentence at turning points. At day 30 select **Self-portraits**
+and **Hear both**. Open **Memory & identity** to see which experiences each
+kept and how they influenced voice trials. Try **Becoming · Swap histories**
+or **Becoming · Same experiences** to check the cause.
+
+Voice choices use a deterministic estimate of expressive fit. A compatible
+Organism checkout supplies distinct timbres. Local English browser speech
+can approximate pitch and pace. The experiment also works silently.
 
 Try **A name of my own** to compare an adopted name with a private nickname.
 See [the shared host and experiment guide](docs/entity-studio.md) for the
