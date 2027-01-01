@@ -151,8 +151,19 @@ def initiative(entity, faculty, data, token=None):
                 raise ModelError("Repeated question")
             result["source"] = "Model"
             decision["question"] = question
-        except ModelError:
+        except ModelError as error:
             result["source"] = "Offline fallback"
+            # Give the observer a useful diagnostic without exposing upstream
+            # output, provider details, rejected content or credentials.
+            result["fallback"] = {
+                "Expected a single short question": "Question format rejected",
+                "Question outside conversation scope": "Question outside scope",
+                "Provider reply too long": "Question too long",
+                "Repeated question": "Already asked",
+                "Question already heard": "Already asked",
+                "Invalid provider speech response": "Invalid or incomplete response",
+                "Provider returned no spoken reply": "Empty response",
+            }.get(str(error), "Model unavailable")
     return result
 
 

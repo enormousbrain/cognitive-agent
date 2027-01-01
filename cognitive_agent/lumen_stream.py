@@ -241,7 +241,9 @@ def propose_question(faculty: ChatCompletionsFaculty, topic: str, history: list[
         task = {"task": "Draft one new question for Lumen now.", "dialogue": dialogue}
         messages = [{"role": "system", "content": QUESTION_PROMPT + topic},
                     {"role": "user", "content": json.dumps(task, ensure_ascii=False)}]
-        request = _request(faculty, messages, token=token, max_tokens=64)
+        # Allow the same provider token budget as a normal turn. The separate
+        # character bound still prevents long questions from reaching speech.
+        request = _request(faculty, messages, token=token)
         question = "".join(_stream(request, cancelled, QUESTION_LIMIT))
         if cancelled.is_set():
             raise ModelError("Question cancelled")

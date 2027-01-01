@@ -168,7 +168,7 @@ class SpeechStreamTests(unittest.TestCase):
         self.assertNotIn("once", json.dumps(body))
         self.assertNotIn("omitted", json.dumps(body))
         self.assertEqual(set(body), {"model", "messages", "stream", "max_tokens"})
-        self.assertLessEqual(body["max_tokens"], 64)
+        self.assertLessEqual(body["max_tokens"], 180)
         messages = body["messages"]
         self.assertIn("Robotics", messages[0]["content"])
         self.assertEqual(messages[0]["role"], "system")

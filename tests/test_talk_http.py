@@ -231,6 +231,7 @@ class TalkHTTPTests(unittest.TestCase):
             fallback = self.request(data)
             self.assertEqual(propose.call_count, 3)
             self.assertEqual(fallback["source"], "Offline fallback")
+            self.assertEqual(fallback["fallback"], "Model unavailable")
             self.assertNotIn("synthetic failure", repr(fallback))
             self.assertEqual(fallback["decision"]["question"], fallback["decision"]["candidate"])
 

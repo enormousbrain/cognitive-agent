@@ -120,7 +120,7 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
       const {decision, source} = data;
       $('initiative-observation').hidden = false;
       $('decision-profile').textContent = names[selected] + ' · ' + data.quiet + 's quiet';
-      showDecision($('last-decision'), decision, source);
+      showDecision($('last-decision'), decision, data.fallback ? source + ' · ' + data.fallback : source);
       status(decision.action === 'wait' && decision.retry ? 'Rechecking in ' + decision.retry + 's'
         : decision.action === 'speak' ? 'Asked a follow-up' : 'Chose to stay quiet');
       if (decision.action === 'speak') deliver(data);
