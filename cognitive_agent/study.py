@@ -32,9 +32,13 @@ def fields(data, *keys):
     require(isinstance(data, dict) and set(data) == set(keys))
 
 
-def new_study(temperament):
+def study_profile(temperament):
     require(isinstance(temperament, str) and temperament in TEMPERAMENTS, "Unknown temperament")
-    profile = Profile("study-lumen", "Lumen", TEMPERAMENTS[temperament])
+    return Profile("study-lumen", "Lumen", TEMPERAMENTS[temperament])
+
+
+def new_study(temperament):
+    profile = study_profile(temperament)
     state = initial_state(profile, START, [Goal("routine", "routine", .38)])
     state["study"] = {
         "style": "plain", "episodes": [], "reflections": [], "history": [],
@@ -89,14 +93,16 @@ def encounter(profile, state, event, step):
     return state
 
 
-def reflect(profile, state):
+def reflect(profile, state, governance=GOV):
     """At most one private activity per scheduled interval. No I/O or observations."""
     s, now = state["study"], state["time"]
     # A low gap closes a question. Later contradictory evidence can reopen it.
     # Aging and closure take precedence over forming new projects.
     # Once urgent changes are handled, the actual kernel scores arbitrate
     # between questions due for a private follow-up.
-    scores = {r["goal_id"]: r["score"] for r in rank(state, GOV) if r["eligible"]}
+    scores = {r["goal_id"]: r["score"] for r in rank(state, governance) if r["eligible"]}
+    if not scores:
+        return
     tasks = []
     for key, t in s["topics"].items():
         gap = metrics(state, key)["gap"]
@@ -105,7 +111,8 @@ def reflect(profile, state):
             tasks.append((3, 1 - gap, key, "settled" if gap < .30 else "faded"))
         elif t["pending"] is not None:
             tasks.append((2, gap + value, key, "consider"))
-        elif t["status"] == "open" and t["follow_up"] is None and now - t["last_credit"] >= DAY:
+        elif ("explore-" + key in scores and t["status"] == "open"
+              and t["follow_up"] is None and now - t["last_credit"] >= DAY):
             tasks.append((1, scores["explore-" + key], key, "review"))
     if not tasks:
         return

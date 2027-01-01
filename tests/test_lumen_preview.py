@@ -16,7 +16,7 @@ from deploy.lumen import handler
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TURN = {"op": "turn", "now": 0, "turns": [], "message": "What's your name?",
+TURN = {"op": "turn", "now": 0, "turns": [], "message": "How are you?",
         "history": False, "model": "gemini"}
 HOST = "preview.invalid"
 

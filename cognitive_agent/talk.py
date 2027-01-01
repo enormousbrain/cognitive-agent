@@ -195,7 +195,9 @@ def records(entity, faculty, data, cancelled, token=None):
         # A generic reply might immediately ask another question. Acknowledge
         # this boundary locally, even when an external model is selected.
         yield {"text": "Understood. I’ll wait for you to continue."}
-    elif faculty is None:
+    elif faculty is None or entity.mode in ("identity", "interests"):
+        # Identity and current interests are kernel facts. Keep these probes
+        # local even when the speaker selected a remote language faculty.
         yield {"text": entity.reply()}
     else:
         history = dialogue(data)
