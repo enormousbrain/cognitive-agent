@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import study_api, talk
+from . import social_store, study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -323,7 +323,12 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
-        assets = {"/talk": ("lumen.html", "text/html"),
+        assets = {"/social": ("social.html", "text/html"),
+                  "/social.css": ("social.css", "text/css"),
+                  "/social.mjs": ("social.mjs", "application/javascript"),
+                  "/social-memory.mjs": ("social-memory.mjs", "application/javascript"),
+                  "/relationships.mjs": ("relationships.mjs", "application/javascript"),
+                  "/talk": ("lumen.html", "text/html"),
                   "/lumen.css": ("lumen.css", "text/css"),
                   "/lumen.js": ("lumen.js", "application/javascript"),
                   "/initiative.mjs": ("initiative.mjs", "application/javascript"),
@@ -345,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
-        if self.path not in ("/api/evaluate", "/api/converse", "/api/study", "/api/lumen"):
+        if self.path not in ("/api/evaluate", "/api/converse", "/api/study", "/api/lumen", "/api/social-memory"):
             self.send_error(404)
             return
         # No cross-origin requests; reject browser requests initiated from other origins.
@@ -359,6 +364,11 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if self.path == "/api/lumen":
                 talk.respond(self, payload, self.faculties)
+            elif self.path == "/api/social-memory":
+                try:
+                    self.send_json(200, social_store.handle(payload, self.study_path))
+                except (OSError, sqlite3.Error):
+                    self.send_json(503, {"error": "Social memory unavailable. Check the --study-db path."})
             elif self.path == "/api/study":
                 try:
                     result = study_api.handle(payload, self.study_store())
@@ -390,7 +400,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--model-config", help="Local JSON model configuration; defaults to offline mock only")
     parser.add_argument("--study-db", type=Path, default=Handler.study_path,
-                        help="SQLite file for local longitudinal checkpoints")
+                        help="SQLite file for local checkpoints and optional social memory")
     parser.add_argument("--organism-web", type=Path,
                         help="Trusted local Organism web directory for duplex speech")
     args = parser.parse_args()

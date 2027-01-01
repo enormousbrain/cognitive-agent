@@ -65,40 +65,66 @@ def requests_quiet(message):
     return bool(QUIET.search(_words(message)))
 
 
+_SOCIAL_CHANGE = {"encouraged": .06, "engaged": .03, "neutral": 0.,
+                  "interrupted": -.07, "discouraged": -.08, "quiet": -.08}
+
+
+def _reaction(text, topic, quiet):
+    if quiet:
+        return "quiet"
+    # Look for direct feedback at the start of the response. A robot that
+    # "fell over too soon" says nothing about the timing of Lumen's question.
+    if re.match(r"(?:(?:no|sorry|actually) )?(?:you interrupted|(?:i )?didn't like that|"
+                r"(?:(?:that|it|your question) )?wasn't helpful|"
+                r"(?:(?:that|it|your question) (?:was|is) |that's |it's )?"
+                r"(?:(?:a )?bad question|too soon|not helpful|too many questions))\b", text):
+        return "discouraged"
+    if RESUME.search(text) or re.match(
+            r"(?:(?:yes|thanks|oh|wow|okay) )*(?:that (?:was helpful|helped)|i liked that|"
+            r"(?:(?:that|it) (?:was|is) |that's |it's )?(?:a )?(?:good|great|nice) question)\b", text):
+        return "encouraged"
+    # Don't promote negated praise or uncertain opinions into engagement.
+    if re.search(r"\b(?:good|great|nice|bad) question\b", text):
+        return "neutral"
+    related = any(label == topic and re.search(r"\b(?:" + pattern + r")\b", text)
+                  for label, pattern, *_ in TOPICS.values())
+    answered = re.match(r"(?:yes|no|it (?:does|did|can|tries|uses)|here's the update)\b", text)
+    return "engaged" if related or answered else "neutral"
+
+
 def _history(turns):
-    """Infer a bounded social adjustment from the response to each attempt only."""
+    """Attribute at most one reaction per initiative in a validated journal."""
     feedback, cooldown, quiet, pending = 0., 0, False, None
+    outcomes = []
     for turn in turns:
         if "initiative" in turn:
             cooldown = turn["done"] + COOLDOWN
-            pending = turn["initiative"]
+            delivered = any(c.isalnum() for c in turn["reply"])
+            pending = turn["initiative"] if delivered and not turn["cut"] else None
             if turn["cut"]:
-                feedback = max(-.10, .5 * feedback - .07)
-                pending = None
+                # A cancelled delivery still calls for short-term caution.
+                # Learn about the relationship only if words were delivered.
+                feedback = max(-.10, .5 * feedback + _SOCIAL_CHANGE["interrupted"])
+                if delivered and not turn.get("cancelled"):
+                    outcomes.append("interrupted")
             continue
         text = _words(turn["message"])
-        if requests_quiet(turn["message"]):
+        if QUIET.search(text):
             quiet = True
         elif RESUME.search(text):
             quiet = False
         if pending is None:
             continue
-        if quiet or re.search(r"\b(?:bad question|too soon|not helpful|you interrupted|"
-                              r"didn't like that|wasn't helpful|too many questions)\b", text):
-            change = -.08
-        elif RESUME.search(text) or re.search(r"\b(?:(?:good|great|nice) question|"
-                                               r"that (?:was helpful|helped)|i liked that)\b", text):
-            change = .06
-        else:
-            # A topically related reply is a weak signal. A topic switch, an
-            # unrelated greeting or no answer at all isn't approval.
-            related = any(label == pending and re.search(r"\b(?:" + pattern + r")\b", text)
-                          for label, pattern, *_ in TOPICS.values())
-            answered = re.match(r"(?:yes|no|it (?:does|did|can|tries|uses)|here's the update)\b", text)
-            change = .03 if related or answered else 0.
-        feedback = max(-.10, min(.10, .5 * feedback + change))
+        outcome = _reaction(text, pending, quiet)
+        outcomes.append(outcome)
+        feedback = max(-.10, min(.10, .5 * feedback + _SOCIAL_CHANGE[outcome]))
         pending = None
-    return quiet, cooldown, round(feedback, 5)
+    return quiet, cooldown, round(feedback, 5), outcomes
+
+
+def durable_feedback(turns):
+    """Return only the ordered reaction labels for one validated session."""
+    return _history(turns)[3]
 
 
 def _choices(topic, correction):
@@ -166,7 +192,7 @@ def decide(entity, turns, traits, quiet):
     now = view["time"]
     if type(quiet) is not int or not 0 <= quiet <= now - (turns[-1]["done"] if turns else 0):
         raise ValueError("Quiet seconds must fit the pause after the last delivery")
-    paused, cooldown, feedback = _history(turns)
+    paused, cooldown, feedback, _ = _history(turns)
     delay = max(6, round(4 + 8 * traits["caution"] + 8 * (1 - traits["confidence"])
                          + 6 * (1 - traits["curiosity"]) - 40 * feedback))
     result = {"action": "hold", "reason": "", "topic": "", "question": "", "candidate": "",

@@ -305,7 +305,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
       if (decision === 'duck') duck();
       if (!yielded && (decision === 'yield' || isStop)) {
         yielded = true;
-        onInterrupt();
+        onInterrupt(!isStop);
         stop();
       }
       if (!final) { onDraft(text); return; }

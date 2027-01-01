@@ -1,3 +1,4 @@
+import {relationships} from '/relationships.mjs';
 import {createExperiment} from '/initiative.mjs';
 import {createAudio} from '/lumen-audio.mjs';
 
@@ -85,15 +86,18 @@ function controls() {
   $('mic').setAttribute('aria-pressed', String(listening || asking));
   $('mic').title = listening || asking ? 'Stop microphone' : 'Start microphone';
   $('mic').setAttribute('aria-label', $('mic').title);
-  for (const key of ['mic', 'send', 'message']) $(key).disabled = full;
+  memory.lock(!!(active || asking || listening || turns.length));
+  for (const key of ['mic', 'send', 'message']) $(key).disabled = full || memory.busy;
+  for (const button of $('starters').children) button.disabled = memory.busy;
+  experiment.showProfile();
   for (const key of ['voice', 'speed', 'sound', 'model', 'history']) $(key).disabled = !!active;
   $('service').disabled = listening || asking;
   $('minutes').disabled = !!active || now() > 604200;
   $('day').disabled = !!active || now() > 518400;
   $('clock').textContent = timestamp(now());
   $('reset').disabled = false;
-  $('compare').disabled = !!active;
-  $('initiative').disabled = full;
+  $('compare').disabled = !!active || memory.busy;
+  $('initiative').disabled = full || memory.busy;
   if (full) experiment.suspend();
   const remote = config.models.find(m => m.label === $('model').value)?.remote;
   $('privacy').textContent = 'Synthetic examples only. ' +
@@ -125,7 +129,7 @@ async function refresh(seconds = 0) {
   }
 }
 
-function finish(turn, cut) {
+function finish(turn, cut, socialCut = false) {
   if (active !== turn) return;
   active = null;
   clearTimeout(turn.timeout);
@@ -134,7 +138,11 @@ function finish(turn, cut) {
   if (cut) turn.node.append(field('small', 'Interrupted'));
   if (turn.accepted) {
     const input = turn.initiative || {message: turn.message};
-    turns.push({...input, at: turn.at, done: now(), reply, cut});
+    // Blur, settings and permission changes can stop playback without
+    // telling us anything about the person. Keep this fact through replay.
+    const cancellation = cut && turn.initiative && !socialCut ? {cancelled: true} : {};
+    turns.push({...input, ...cancellation, at: turn.at, done: now(), reply, cut});
+    memory.record(turns);
   }
   if (turn.initiative && cut) experiment.status('Follow-up interrupted');
   if (turn.accepted && !turn.initiative && !cut) {
@@ -146,16 +154,18 @@ function finish(turn, cut) {
   refresh();
 }
 
-function interrupt() {
+function interrupt(socialCut = false) {
   if (!active) return;
   const turn = active;
   // Stop samples the playback clock one last time before invalidating callbacks.
   audio.stop();
   turn.controller.abort();
-  finish(turn, true);
+  finish(turn, true, socialCut);
 }
 
+const memory = relationships(controls);
 const experiment = createExperiment({
+  memory,
   post, getTurns: () => turns, time: now,
   allowed: () => config && !active && !asking && !document.hidden && document.hasFocus()
     && $('options').hidden && !$('message').value && !$('draft').textContent
@@ -176,7 +186,7 @@ const audio = createAudio({
   },
   onTurn: text => send(text),
   onStopCommand: experiment.disable,
-  onInterrupt: () => { experiment.suspend(); interrupt(); },
+  onInterrupt: socialCut => { experiment.suspend(); interrupt(socialCut); },
   onError: warn,
   onMic: on => { listening = on; asking = false; controls(); }
 });
@@ -296,7 +306,7 @@ async function initiate(data) {
 
 async function send(input) {
   const message = input.trim();
-  if (!message || !config) return;
+  if (!message || !config || memory.busy) return;
   experiment.suspend();
   interrupt();
   if (turns.length >= config.limit) return;
@@ -371,7 +381,7 @@ $('mic').onclick = () => {
   prepareVoice();
   audio.startMic($('service').checked);
 };
-$('cut').onclick = interrupt;
+$('cut').onclick = () => interrupt(true);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') { experiment.suspend(); interrupt(); }
 });
@@ -396,6 +406,7 @@ function reset() {
   }
   ++ticket;
   turns = [];
+  memory.clear();
   lastView = null;
   epoch = performance.now();
   offset = 0;
@@ -480,6 +491,7 @@ async function boot() {
   $('engine').textContent = defaultVoice;
   $('sound').checked = organism;
   experiment.init(config.profiles);
+  await memory.init(config.hosted);
   $('history').disabled = false;
   epoch = performance.now();
   observe(config.view);

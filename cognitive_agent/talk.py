@@ -2,6 +2,7 @@
 import json
 import threading
 
+from . import social_api
 from .lumen import Lumen
 from .initiative import PRESETS, decide, requests_quiet, validate_traits
 from .lumen_stream import propose_question, stream_reply
@@ -72,6 +73,9 @@ def restore(turns, *, reserve=False):
         keys = {"at", "done", "reply", "cut"}
         automatic = "initiative" in turn
         keys.update(("initiative", "traits", "quiet") if automatic else ("message",))
+        if "cancelled" in turn:
+            require(automatic and turn["cancelled"] is True and turn["cut"] is True)
+            keys.add("cancelled")
         require(set(turn) == keys and type(turn["cut"]) is bool)
         at = clock(turn["at"], last)
         entity.advance(at - last)
@@ -209,6 +213,9 @@ def records(entity, faculty, data, cancelled, token=None):
 
 
 def respond(handler, data, faculties, token=None):
+    if isinstance(data, dict) and data.get("op") == "social":
+        handler.send_json(200, social_api.handle(data, restore))
+        return
     if isinstance(data, dict) and data.get("op") == "reactions":
         require(set(data) == {"op", "traits", "quiet"})
         handler.send_json(200, compare_reactions(data["traits"], data["quiet"]))

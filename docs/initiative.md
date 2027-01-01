@@ -95,9 +95,11 @@ A high score still has to meet the pause and timing conditions.
 Feedback comes from a cut or the first response after an initiative.
 Each update halves the previous adjustment, adds the new signal and clips
 the total to ±0.10. Replaying the journal reproduces it. Lumen's own
-questions never count as evidence. The weights and English phrase rules
-are experimental and session-local. They do not train a model or persist
-a personality across sessions.
+questions never count as evidence. This immediate adjustment is session-local.
+Choosing a person in [Social development](social-development.md) or the
+observer adds a separate, slower adjustment from past conversations.
+**New session** clears the immediate adjustment and returns to Guest.
+Use **Forget all** in Social development to erase saved relationships.
 
 ## Optional model wording
 

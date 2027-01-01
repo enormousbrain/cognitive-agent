@@ -38,6 +38,14 @@ Lumen ask one question after a qualifying pause. With a connected model,
 a separate opt-in allows one drafting request after the kernel decides
 to ask. Leave both switches off for the baseline experiment below.
 
+## Remember feedback between sessions
+
+Guest is the default. Before talking, select a synthetic person in the
+observer to apply their learned confidence and save new reactions automatically.
+The [Social development experiment](social-development.md) can simulate
+a month, inspect saved outcomes and clear all three relationships. Use Guest
+for comparisons that should exclude prior relationship history.
+
 ## Paired experiment for behavior changes
 
 Start each run with **New session**, Offline selected and voice off. The
@@ -103,7 +111,8 @@ The Python kernel replays a bounded journal kept in tab memory. The host
 receives the full journal on turns and observer refreshes, including in
 Offline mode on a hosted preview. New session and page exit drop it. Sessions
 are limited to 80 exchanges, seven simulated days and a bounded request size.
-The application does not write a conversation database. Hosting and model
+The lab saves only reaction categories when social memory is enabled.
+The local lab uses SQLite, and the preview uses browser IndexedDB. Hosting and model
 providers may retain request data under their own policies.
 
 Only final utterances drive the bounded English topic and timing recognizer.

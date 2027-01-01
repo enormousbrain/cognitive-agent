@@ -1,3 +1,5 @@
+import {effectiveTraits, percent} from './relationships.mjs';
+
 // Time spent thinking or moving the experiment clock is not a conversational pause.
 // Only a completed human exchange can open a new opportunity.
 export function createPause({allowed, evaluate, result, status,
@@ -151,22 +153,28 @@ function showReactions(data) {
   }
 }
 
-export function createExperiment({post, getTurns, allowed, deliver, interrupt, time, stopMic}) {
+export function createExperiment({memory, post, getTurns, allowed, deliver, interrupt, time, stopMic}) {
   let presets, profiles, sampleTurns, selected = 'balanced', revision = 0, debounce, controller;
   let feedback = false;
   const dialog = $('experiment');
   const toggle = $('initiative');
   const status = text => { $('initiative-status').textContent = text; };
+  const liveTraits = name => effectiveTraits(profiles[name], memory.adjustment);
+  function showProfile() {
+    if (!profiles) return;
+    $('live-name').textContent = names[selected] + (memory.person
+      ? ' · ' + memory.person + ' ' + percent(liveTraits(selected).confidence) + ' · memory on' : '');
+  }
   const pause = createPause({
     allowed: () => toggle.checked && !dialog.open && allowed(),
     evaluate(quiet, signal) {
-      return checkInitiative(post, {turns: getTurns(), now: time(), quiet, traits: profiles[selected],
+      return checkInitiative(post, {turns: getTurns(), now: time(), quiet, traits: liveTraits(selected),
         model: $('model').value, history: $('history').checked, generate: $('generate').checked}, signal);
     },
     result(data) {
       const {decision, source} = data;
       $('initiative-observation').hidden = false;
-      $('decision-profile').textContent = names[selected] + ' · ' + data.quiet + 's quiet';
+      $('decision-profile').textContent = names[selected] + (memory.person ? ' · ' + memory.person + ' ' + percent(data.traits.confidence) : '') + ' · ' + data.quiet + 's quiet';
       showDecision($('last-decision'), decision, data.fallback ? source + ' · ' + data.fallback : source);
       status(decision.action === 'wait' && decision.retry ? 'Rechecking in ' + decision.retry + 's'
         : decision.action === 'speak' ? 'Asked a follow-up' : 'Chose to stay quiet');
@@ -180,7 +188,7 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     if (toggle.checked) status('Ready after your next turn');
   }
   function sync() {
-    $('live-name').textContent = names[selected];
+    showProfile();
     $('model-opt').hidden = !toggle.checked || $('model').value === 'mock';
     if ($('model-opt').hidden) $('generate').checked = false;
     $('initiative-status').hidden = !toggle.checked;
@@ -207,6 +215,10 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     $('seconds').textContent = quiet + 's';
     paint($('silence'));
     if (!feedback) {
+      showProfile();
+      $('compare-note').textContent = !sample && memory.person
+        ? 'Last exchange includes ' + memory.person + '’s learned adjustment. Sliders show starting traits.'
+        : 'This example uses starting traits. Enable Initiative to try the selected profile live.';
       $('sample-text').textContent = sample ? '“I built a little robot that’s learning to walk.”'
         : '“' + sampleTurns[sampleTurns.length - 1].message + '”';
     }
@@ -216,7 +228,8 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
       controller = new AbortController();
       try {
         const request = feedback ? {op: 'reactions', traits: profiles[selected], quiet}
-          : {op: 'compare', turns: sample ? [] : sampleTurns, profiles, quiet, sample};
+          : {op: 'compare', turns: sample ? [] : sampleTurns, quiet, sample,
+            profiles: Object.fromEntries(Object.keys(profiles).map(name => [name, sample ? profiles[name] : liveTraits(name)]))};
         const response = await post(request, controller.signal);
         const data = await response.json();
         if (id !== revision) return;
@@ -356,6 +369,6 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
   };
   return {
     init(values) { presets = values; reset(); },
-    arm: pause.arm, activity: pause.activity, suspend, disable, reset, modelChanged, status
+    showProfile, arm: pause.arm, activity: pause.activity, suspend, disable, reset, modelChanged, status
   };
 }

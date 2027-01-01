@@ -62,6 +62,17 @@
   <aside id="observer" aria-label="Cognitive observer">
     <div class="line"><h2>Cognitive observer</h2><span class="live" id="live">Starting</span></div>
     <div class="line time"><time id="clock">00:00:00</time><div><button id="minutes" disabled>+10 min</button> <button id="day" disabled>+1 day</button></div></div>
+    <section id="relationship">
+      <div class="line"><h3>Social memory</h3><a href="/social" target="_blank" rel="noopener">Social development ↗</a></div>
+      <label>Talk as <select id="person" disabled>
+        <option value="">Guest · no memory</option>
+        <option value="mira">Mira</option>
+        <option value="rowan">Rowan</option>
+        <option value="theo">Theo</option>
+      </select></label>
+      <small id="memory-note">Choose a synthetic person before talking to remember reactions across sessions.</small>
+      <small id="receipt" role="status"></small>
+    </section>
     <section id="initiative-observation" hidden>
       <div class="line"><h3>Initiative</h3><small id="decision-profile"></small></div>
       <div class="decision" id="last-decision"></div>
