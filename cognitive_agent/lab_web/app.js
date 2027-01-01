@@ -12,7 +12,7 @@ const presets = {
   anticipation: [{kind:"expect",delay:60,window:30,confidence:.8,desirability:1,importance:1},{kind:"tick",seconds:30}]
 };
 let commands=[], full=null, view=null, cursor=0, busy=false, timer=null;
-let openGoals=new Set(), openDecisionGoals=new Set();
+let openGoals=new Set(), openDecisionGoals=new Set(), models=[{label:"mock",model_id:"mock",remote:false}];
 function error(message){$("error").textContent=message || "";$("error").hidden=!message;}
 async function evaluate(list){
   const res=await fetch("/api/evaluate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version:1,commands:list})});
@@ -21,7 +21,7 @@ async function evaluate(list){
 function pause(){clearInterval(timer);timer=null;$("play").textContent="▶ Play";}
 function canEdit(){return cursor===commands.length && !busy && commands.length<600;}
 async function update(list, position=list.length, replace=true){
-  if(busy)return;busy=true;error("");
+  if(busy)return;busy=true;syncControls();error("");
   try{
     if(replace){const result=await evaluate(list);commands=list;full=result;view=result;cursor=list.length;}
     else{const result=position===commands.length?full:await evaluate(commands.slice(0,position));view=result;cursor=position;}
@@ -37,7 +37,14 @@ function syncControls(){
   $("play").disabled=!live||limit||busy;$("step").disabled=!live||limit||busy;
   $("fork").disabled=live||busy;$("latest").disabled=live||busy;
   $("scrub").disabled=busy;$("safety").disabled=!live||limit||busy;
-  for(const id of ["load","reset","import","export"])$(id).disabled=busy;
+  for(const id of ["load","reset","import"])$(id).disabled=busy;
+  $("export").disabled=busy||!full;
+  const model=models.find(m=>m.label===$("model").value);
+  const blocked=!view||view.state.stopped||!view.safety_clear||view.conversation.length>=40;
+  $("model").disabled=busy;
+  $("message").disabled=!live||limit||busy||blocked;
+  $("send").disabled=$("message").disabled||!model||(model.remote&&!$("consent").checked);
+  $("consent").disabled=busy;
 }
 function button(text,fn,disabled=false){
   const b=document.createElement("button");b.type="button";b.textContent=text;b.dataset.edit="";b.dataset.blocked=String(disabled);b.onclick=fn;return b;
@@ -61,7 +68,9 @@ function renderDecision(){
   summary.append(decisionText("strong",(prev?prev.selected||"None":"Initial")+" → "+(cur.selected||"None")));
   const rule=selection.rule==="all_goals_blocked"?"All goals blocked by eligibility gates":selection.rule==="no_positive_eligible_score"?"No eligible goal has a positive score":selection.alternative?(selection.tie_break?"Equal scores; stable goal ID tie-break":"Highest eligible score · "+selection.margin.toFixed(3)+" ahead of "+selection.alternative):"Only eligible positive proposal";
   summary.append(decisionText("span",rule,"muted"));root.append(summary);
-  const command=d.command?Object.entries(d.command).map(([k,v])=>k+"="+v).join(" · "):"Initial profile and goals";
+  const command=d.command?.kind==="model_turn"?"Model turn · "+d.command.model+" ("+d.command.model_id+") · advisory only":
+    d.command?.kind==="model_turn_redacted"?"Redacted model turn · advisory only":
+    d.command?Object.entries(d.command).map(([k,v])=>k+"="+v).join(" · "):"Initial profile and goals";
   root.append(decisionText("p",command+" · cause: "+cur.cause+(d.command?.kind==="governance"?" (host gate; reducer revision unchanged)":""),"decision-input"));
   const grid=document.createElement("div");grid.className="decision-grid";
   const left=document.createElement("div"),right=document.createElement("div");
@@ -86,6 +95,68 @@ function renderDecision(){
     right.append(details);
   }
   grid.append(left,right);root.append(grid);
+}
+function renderConversation(){
+  const chat=$("chat"), atBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<30;
+  chat.replaceChildren();
+  if(!view.conversation.length)chat.append(decisionText("p","Start a conversation with the configured faculty. The entity's state stays independent.","muted"));
+  for(const t of view.conversation){
+    const group=document.createElement("article");group.className="chat-turn";
+    if(t.message===null){group.append(decisionText("p","Conversation text redacted · step "+t.step,"muted"));}
+    else{
+      group.append(decisionText("div",t.message,"chat-user"));
+      group.append(decisionText("small",t.model+" · "+t.model_id+" · step "+t.step));
+      group.append(decisionText("div",t.reply,"chat-reply"));
+      const d=document.createElement("details");d.append(decisionText("summary","Model proposal & stated justification"));
+      d.append(decisionText("p",t.justification||"No justification supplied","muted"));
+      if(t.suggested_goal)d.append(decisionText("p","Suggested goal: "+t.suggested_goal+" (advisory only)"));
+      group.append(d);
+    }
+    if(t.proposal){
+      const proposal=document.createElement("div");proposal.className="chat-proposal";
+      proposal.append(decisionText("strong",t.proposal.kind==="stimulus"?"Suggested stimulus":"Suggested expectation"));
+      proposal.append(decisionText("p",Object.entries(t.proposal).filter(([k])=>k!=="kind").map(([k,v])=>k+": "+v).join(" · "),"muted"));
+      const approved=commands[t.step]?.kind==="approve"&&commands[t.step].turn===t.step-1&&cursor>t.step;
+      if(approved)proposal.append(decisionText("p","Applied by operator","positive"));
+      else if(t.step===cursor&&cursor===commands.length&&!view.state.stopped&&view.safety_clear)
+        proposal.append(button("Approve & apply",()=>add({kind:"approve",turn:t.step-1})));
+      else proposal.append(decisionText("p","Not applied · only immediately following the model turn","muted"));
+      group.append(proposal);
+    }
+    chat.append(group);
+  }
+  if(atBottom)chat.scrollTop=chat.scrollHeight;
+  $("chat-status").textContent=view.state.stopped||!view.safety_clear?"Governance blocks conversation":cursor!==commands.length?"Replay only":view.conversation.length>=40?"40-turn limit reached":"";
+}
+function modelChanged(){
+  const model=models.find(m=>m.label===$("model").value);
+  $("consent").checked=false;$("consent-label").hidden=!model?.remote;
+  $("modelnote").textContent=model?.remote?"Configured endpoint · "+model.model_id+" · consent required; prior six turns and current synthetic state accompany each Send.":"Offline mock · deterministic responses, no external calls. Swap faculties without resetting the entity.";
+  syncControls();
+}
+async function loadModels(){
+  try{
+    const response=await fetch("/api/models");if(!response.ok)throw Error("Model list unavailable");
+    models=(await response.json()).models;
+    $("model").replaceChildren();
+    for(const model of models){const option=document.createElement("option");option.value=model.label;option.textContent=model.remote?model.label+" · "+model.model_id:"Offline mock";$("model").append(option);}
+    modelChanged();
+  }catch(e){error(e.message);}
+}
+async function sendConversation(event){
+  event.preventDefault();
+  if(!canEdit()||$("send").disabled)return;
+  const message=$("message").value.trim(), model=$("model").value;
+  if(!message)return;
+  pause();busy=true;syncControls();error("");$("chat-status").textContent="Waiting for faculty…";
+  try{
+    const response=await fetch("/api/converse",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({scenario:{version:1,commands},message,model})});
+    const data=await response.json();if(!response.ok)throw Error(data.error||"Model call failed");
+    commands=[...commands,data.command];full=data.result;view=full;cursor=commands.length;
+    $("message").value="";render();
+  }catch(e){error(e.message);$("chat-status").textContent="No turn recorded";}
+  finally{busy=false;syncControls();}
 }
 function render(){
   if(!view)return;
@@ -152,6 +223,7 @@ function render(){
   $("journal").replaceChildren();
   full.timeline.forEach((e,i)=>{const b=document.createElement("button");b.className="event"+(i===cursor?" current":"");b.type="button";for(const v of ["#"+i,clock(e.time),e.label,e.selected||"No proposal"]){const span=document.createElement("span");span.textContent=v;b.append(span);}b.onclick=()=>{pause();update(commands,i,false);};$("journal").prepend(b);});
   renderDecision();
+  renderConversation();
   draw();
 }
 function draw(){
@@ -189,6 +261,10 @@ $("latest").onclick=()=>update(commands,commands.length,false);
 $("fork").onclick=()=>{pause();update(commands.slice(0,cursor));};
 $("charttype").onchange=draw;
 window.addEventListener("resize",draw);
-$("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:1,commands},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="cognitive-lab-scenario.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$("export").onclick=()=>{const blob=new Blob([JSON.stringify(full.redacted_scenario)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="cognitive-lab-scenario.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $("import").onchange=async()=>{pause();const file=$("import").files[0];if(!file)return;try{if(file.size>256000)throw Error("Scenario exceeds size limit");const obj=JSON.parse(await file.text());if(!obj||obj.version!==1||!Array.isArray(obj.commands)||Object.keys(obj).length!==2)throw Error("Invalid scenario");await update(obj.commands);}catch(e){error(e.message);}finally{$("import").value="";}};
+$("model").onchange=modelChanged;
+$("consent").onchange=syncControls;
+$("chat-form").onsubmit=sendConversation;
+loadModels();
 update([]);
