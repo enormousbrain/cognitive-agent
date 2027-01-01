@@ -28,6 +28,16 @@ before switching. The default includes up to six preceding exchanges, including
 those spoken by other models. Configured endpoints need to accept chat completions
 with streaming enabled. A single JSON text completion also works.
 
+## What happens if you stop talking?
+
+Open **Compare profiles** to run [the initiative experiment](initiative.md)
+on the robot example or your last completed exchange. **Feedback** compares
+four reactions to the same question. Both comparisons skip model calls.
+Initiative is off by default. Turning it on lets
+Lumen ask one question after a qualifying pause. With a connected model,
+a separate opt-in allows one drafting request after the kernel decides
+to ask. Leave both switches off for the baseline experiment below.
+
 ## Paired experiment for behavior changes
 
 Start each run with **New session**, Offline selected and voice off. The
@@ -108,8 +118,8 @@ provider may continue generating or billing until disconnect or timeout.
 ## Validation and protected previews
 
     python -B -m unittest discover -s tests -q
-    node --test tests/lumen-audio.test.mjs
-    ORGANISM_WEB=/path/to/organism/web node --test tests/lumen-audio.test.mjs
+    node --test tests/*.test.mjs
+    ORGANISM_WEB=/path/to/organism/web node --test tests/*.test.mjs
 
 The optional integration test uses actual Organism modules with synthetic
 recognition, a virtual clock and the reference worklet. Without a checkout it

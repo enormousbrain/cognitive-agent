@@ -92,6 +92,12 @@ Use the [conversation validation guide](docs/talk-to-lumen.md) when changing
 Cognitive Agent behavior. It covers the paired robot experiment, duplex
 Organism speech, the Chimera renderer and protected preview checks.
 
+Choose **Compare profiles** for the [initiative experiment](docs/initiative.md).
+Give three versions of Lumen an identical pause. Adjust curiosity, caution
+or social confidence to see who asks, waits or keeps a question private.
+Use **Feedback** to compare encouragement, a neutral reply, an interruption
+and a request for quiet. Enable **Initiative** to try one profile live.
+
 ### Follow an entity over a week
 
 Open [Longitudinal study](http://127.0.0.1:8765/study) in the running lab.
