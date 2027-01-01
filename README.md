@@ -50,6 +50,7 @@ A browser, voice client, or robot can attach as a session to the same authorized
 
 ## Design and development
 
+- [Cognitive kernel architecture](docs/cognitive-kernel.md): identity continuity, replaceable faculties, and experimental faculty arbitration.
 - [Runtime architecture](docs/architecture.md): state contracts, causal loop, epistemic model, emotional dynamics, continuity and safety.
 - [Implementation roadmap](docs/roadmap.md): extraction strategy, initial milestones, cognitive laboratory and acceptance experiments.
 

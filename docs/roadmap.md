@@ -48,6 +48,16 @@ in the available environment.
 
 Continue developing the local visual experiment runner using the actual reducer with injected virtual time; use a timeline, goal score breakdown, evidence and uncertainty inspection, affect curves, expectations, event editor, pause/step/accelerate and replay. Start with synthetic data and no model credentials. Export redacted scenarios; verify reproducibility, stable tie-breaking and resistance to rapid goal oscillation.
 
+## 3.5 — Conversational faculties and cognitive kernel
+
+Local implementation: [conversational faculties](model-adapter.md) supports
+manual model swaps, a deterministic mock and explicit advisory approval.
+The [cognitive kernel architecture](cognitive-kernel.md) defines identity
+continuity and contains a pure synthetic faculty arbitration experiment in
+the lab. Automatic dispatch is deliberately deferred pending measured
+faculty manifests, revision-bound permissions, budget enforcement, and
+quality/latency evaluation.
+
 ## 4 — Expressive conversational embodiment
 
 First adapter: browser and existing full-duplex conversational pipeline with Organism. Keep fast and slow paths separate. Fast path handles capture, overlap, interruption, model streaming and speech scheduling locally where possible. Slow path integrates semantic events and durable state. Use bounded expression values to drive supported intents, word emphasis, pace, pitch and pause; user preferences and stop controls win. Feed only completed/actually delivered speech and optional privacy-scoped self-monitoring measurement back into state. No background recording or hidden model calls.

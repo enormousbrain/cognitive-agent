@@ -1,5 +1,8 @@
 # Runtime architecture (draft)
 
+See [Cognitive kernel architecture](cognitive-kernel.md) for the layered
+architecture, invariants across model swaps, and the faculty arbitration experiment.
+
 ## Separation of concerns
 
 An entity is a persistent identity plus state. A session is a temporary, authorized attachment to that entity. Models, sensory adapters, expressive rendering and physical control are interchangeable. The runtime neither claims subjective experience nor requires a model to simulate feelings. Affect names describe inspectable control variables.

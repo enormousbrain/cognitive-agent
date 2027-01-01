@@ -6,6 +6,7 @@ import argparse
 import json
 import threading
 
+from .routing import Need, RoutingPolicy, SYNTHETIC_FACULTIES, recommend
 from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_field,
                      validate_output, validate_proposal, MAX_HISTORY)
 
@@ -99,6 +100,8 @@ def evaluate(scenario):
     gov = Governance(CAPABILITIES, False, True, True, True)
     timeline = []
     conversation = []
+    routing_need = Need()
+    routing_policy = RoutingPolicy(frozenset(f.id for f in SYNTHETIC_FACULTIES), False, 0.5)
     previous = None
     current = decision_frame(state, gov)
 
@@ -151,7 +154,12 @@ def evaluate(scenario):
             previous, current = current, decision_frame(state, gov)
             capture("Model turn (advisory)")
             continue
-        if kind == "tick":
+        if kind == "route_request":
+            fields(command, ("kind", "task", "complexity", "urgency", "private", "budget", "deadline_ms", "remote_allowed"))
+            routing_need = Need(**{k: command[k] for k in ("task", "complexity", "urgency", "private", "budget", "deadline_ms")})
+            routing_policy = RoutingPolicy(frozenset(f.id for f in SYNTHETIC_FACULTIES), command["remote_allowed"], 0.5)
+            label = "Synthetic faculty request"
+        elif kind == "tick":
             fields(command, ("kind", "seconds"))
             state = advance(PROFILE, state, state["time"] + index(command["seconds"], 3600))
             label = f"Clock +{command['seconds']}s"
@@ -229,6 +237,8 @@ def evaluate(scenario):
             "safety_clear": gov.safety_clear, "profile": asdict(PROFILE),
             "decision": decision_record(previous, current, commands[-1] if commands else None, len(commands)),
             "conversation": conversation,
+            "routing": {"need": asdict(routing_need), "remote_allowed": routing_policy.remote_allowed,
+                        "recommendation": recommend(state, gov, routing_need, SYNTHETIC_FACULTIES, routing_policy)},
             "redacted_scenario": {"version": 1, "commands": [
                 {"kind": "model_turn_redacted", "proposal": c["output"]["proposal"]}
                 if c["kind"] == "model_turn" else c for c in commands]}}

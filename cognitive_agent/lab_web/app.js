@@ -45,6 +45,7 @@ function syncControls(){
   $("message").disabled=!live||limit||busy||blocked;
   $("send").disabled=$("message").disabled||!model||(model.remote&&!$("consent").checked);
   $("consent").disabled=busy;
+  for(const el of $("route-form").elements)el.disabled=!live||limit||busy;
 }
 function button(text,fn,disabled=false){
   const b=document.createElement("button");b.type="button";b.textContent=text;b.dataset.edit="";b.dataset.blocked=String(disabled);b.onclick=fn;return b;
@@ -158,6 +159,30 @@ async function sendConversation(event){
   }catch(e){error(e.message);$("chat-status").textContent="No turn recorded";}
   finally{busy=false;syncControls();}
 }
+function renderRouting(){
+  const route=view.routing, rec=route.recommendation, root=$("routing-results");
+  const serialized=JSON.stringify({...route.need,remote_allowed:route.remote_allowed});
+  if($("route-form").dataset.recorded!==serialized)loadRoutingInputs();
+  root.replaceChildren();
+  root.append(decisionText("small","RECOMMENDED FACULTY"));
+  root.append(decisionText("div",rec.selected||"None","hero-value"));
+  root.append(decisionText("p","Goal: "+(rec.goal||"none")+" · Effective urgency: "+f(rec.effective_urgency),"muted"));
+  for(const candidate of rec.candidates){
+    const details=document.createElement("details");details.className="decision-goal";
+    const title=document.createElement("summary");title.textContent=candidate.id+" · "+f(candidate.score)+(candidate.eligible?"":" · blocked");
+    details.append(title,decisionText("p",candidate.kind+" · "+(candidate.local?"local":"remote")+(candidate.reasons.length?" · "+candidate.reasons.join(", "):""),"muted"));
+    for(const [key,value] of Object.entries(candidate.terms))details.append(decisionRow(key,null,value));
+    root.append(details);
+  }
+  const need=route.need;
+  $("route-form").dataset.recorded=JSON.stringify({...need,remote_allowed:route.remote_allowed});
+}
+function loadRoutingInputs(){
+  const route=view.routing, n=route.need;
+  for(const key of ["complexity","urgency","budget"]){$("route-"+key).value=n[key];$("route-"+key).nextElementSibling.textContent=f(n[key]);}
+  $("route-task").value=n.task;$("route-deadline").value=n.deadline_ms;
+  $("route-private").checked=n.private;$("route-remote").checked=route.remote_allowed;
+}
 function render(){
   if(!view)return;
   const s=view.state;
@@ -223,6 +248,7 @@ function render(){
   $("journal").replaceChildren();
   full.timeline.forEach((e,i)=>{const b=document.createElement("button");b.className="event"+(i===cursor?" current":"");b.type="button";for(const v of ["#"+i,clock(e.time),e.label,e.selected||"No proposal"]){const span=document.createElement("span");span.textContent=v;b.append(span);}b.onclick=()=>{pause();update(commands,i,false);};$("journal").prepend(b);});
   renderDecision();
+  renderRouting();
   renderConversation();
   draw();
 }
@@ -263,6 +289,7 @@ $("charttype").onchange=draw;
 window.addEventListener("resize",draw);
 $("export").onclick=()=>{const blob=new Blob([JSON.stringify(full.redacted_scenario)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="cognitive-lab-scenario.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $("import").onchange=async()=>{pause();const file=$("import").files[0];if(!file)return;try{if(file.size>256000)throw Error("Scenario exceeds size limit");const obj=JSON.parse(await file.text());if(!obj||obj.version!==1||!Array.isArray(obj.commands)||Object.keys(obj).length!==2)throw Error("Invalid scenario");await update(obj.commands);}catch(e){error(e.message);}finally{$("import").value="";}};
+$("route-form").onsubmit=event=>{event.preventDefault();add({kind:"route_request",task:$("route-task").value,complexity:num("route-complexity"),urgency:num("route-urgency"),private:$("route-private").checked,budget:num("route-budget"),deadline_ms:num("route-deadline"),remote_allowed:$("route-remote").checked});};
 $("model").onchange=modelChanged;
 $("consent").onchange=syncControls;
 $("chat-form").onsubmit=sendConversation;
