@@ -7,6 +7,7 @@ from http.client import HTTPException
 from http.cookies import SimpleCookie, CookieError
 import json
 import os
+from pathlib import Path
 import re
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -20,15 +21,28 @@ class Fault(Exception):
         self.status, self.code = status, code
 
 
-def configuration():
-    if os.environ.get("VERCEL_ENV") != "preview" or os.environ.get("VERCEL") != "1":
-        return None
-    url = os.environ.get("LUMEN_SUPABASE_URL", "")
-    key = os.environ.get("LUMEN_SUPABASE_PUBLISHABLE_KEY", "")
-    if (re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co", url)
+def project_settings(source):
+    url = source.get("LUMEN_SUPABASE_URL", "")
+    key = source.get("LUMEN_SUPABASE_PUBLISHABLE_KEY", "")
+    if (isinstance(url, str) and isinstance(key, str)
+            and re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co", url)
             and re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{16,160}", key)):
         return url, key
     return None
+
+
+def configuration():
+    if os.environ.get("VERCEL_ENV") != "preview" or os.environ.get("VERCEL") != "1":
+        return None
+    # A standalone preview can pin its own public project settings without
+    # changing the environment of other deployments on the same Vercel project.
+    try:
+        settings = json.loads(Path(__file__).with_name("lumen-project.json").read_text("utf-8"))
+    except FileNotFoundError:
+        return project_settings(os.environ)
+    except (OSError, ValueError):
+        return None
+    return project_settings(settings) if isinstance(settings, dict) else None
 
 
 def email_address(value):

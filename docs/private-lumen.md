@@ -114,7 +114,11 @@ and account retain the conversation across preview updates.
    The server verifies the user through Auth, then calls the RPC with that
    user's access token. Keep Vercel deployment protection enabled.
 4. Build with `python -B scripts/build_lumen_preview.py /path/to/empty-output`
-   and deploy the output as a protected preview. Missing configuration,
+   and deploy the output as a protected preview. On a shared Vercel project
+   you can set the two variables in the build shell and add
+   `--bundle-supabase`. This pins the public settings to this one function
+   bundle without changing other deployments. Keep the output outside the
+   checkout and verify `privateEnabled` on `GET /api/lumen`. Missing configuration,
    loopback and production builds keep private sign-in unavailable. The
    preview may offer Gemini through the configured Vercel AI Gateway.
    Real provider usage can incur charges. Check the configured budget.

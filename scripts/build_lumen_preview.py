@@ -1,6 +1,7 @@
 """Assemble a standalone Talk to Lumen preview in an empty output directory."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -8,6 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cognitive_agent.talk import MODULES, PHYSICAL
+from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
@@ -18,7 +20,10 @@ PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initi
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 
-def build(output):
+def build(output, bundle_supabase=False):
+    project = project_settings(os.environ) if bundle_supabase else None
+    if bundle_supabase and not project:
+        raise SystemExit("Supply the Supabase project URL and a publishable key")
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise SystemExit("Use an empty output directory")
@@ -35,6 +40,11 @@ def build(output):
         destination = output / path
         destination.parent.mkdir(exist_ok=True)
         shutil.copyfile(source, destination)
+
+    if project:
+        (output / "cognitive_agent/lumen-project.json").write_text(json.dumps({
+            "LUMEN_SUPABASE_URL": project[0], "LUMEN_SUPABASE_PUBLISHABLE_KEY": project[1]
+        }) + "\n", encoding="utf-8")
 
     # The Organism runtime stays on its original host. No wildcard proxy.
     rewrites = [{"source": path, "destination": "/lumen.html"}
@@ -67,5 +77,8 @@ def build(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bundle-supabase", action="store_true",
+                        help="Pin this preview to the public LUMEN_SUPABASE_* settings")
     parser.add_argument("output", type=Path)
-    build(parser.parse_args().output)
+    args = parser.parse_args()
+    build(args.output, args.bundle_supabase)

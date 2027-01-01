@@ -180,6 +180,27 @@ class PreviewTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    def test_per_deployment_settings_accept_publishable_keys_only_in_preview(self):
+        with TemporaryDirectory() as tmp:
+            command = [sys.executable, "-B", str(ROOT / "scripts/build_lumen_preview.py"),
+                       "--bundle-supabase", tmp]
+            env = {**os.environ, "LUMEN_SUPABASE_URL": "https://" + "t" * 20 + ".supabase.co",
+                   "LUMEN_SUPABASE_PUBLISHABLE_KEY": "sb_secret_test_marker"}
+            result = subprocess.run(command, env=env, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn(b"test_marker", result.stderr)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            env["LUMEN_SUPABASE_PUBLISHABLE_KEY"] = "sb_publishable_" + "A" * 30
+            subprocess.run(command, env=env, check=True)
+            settings = json.loads((Path(tmp) / "cognitive_agent/lumen-project.json").read_text())
+            self.assertEqual(settings, {key:env[key] for key in
+                ("LUMEN_SUPABASE_URL", "LUMEN_SUPABASE_PUBLISHABLE_KEY")})
+            script = ("import os; from cognitive_agent.private_store import configuration; "
+                      "os.environ.clear(); os.environ.update(VERCEL_ENV='preview', VERCEL='1'); "
+                      "assert configuration(); os.environ['VERCEL_ENV']='production'; "
+                      "assert configuration() is None")
+            subprocess.run([sys.executable, "-BE", "-c", script], cwd=tmp, check=True)
+
     def test_standalone_build_with_only_allowlisted_files_and_rewrites(self):
         with TemporaryDirectory() as tmp:
             dest = Path(tmp)
