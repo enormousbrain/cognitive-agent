@@ -281,3 +281,17 @@ aside small { margin:7px 0 14px; font-size:12px }
   .outcome small { font-size:11px }
   .outcome > summary,.outcome .verdict { font-size:12px }
 }
+
+#relationship h3 { margin:0 }
+#relationship a { font-size:13px; color:var(--mint) }
+#relationship label { display:flex; gap:12px; align-items:center; margin-top:12px; font-size:14px }
+#relationship select { flex:1; min-width:0 }
+#relationship small { margin:9px 0 0 }
+#receipt { color:var(--mint) }
+#receipt:empty { display:none }
+#initiative-bar .line { flex-wrap:wrap }
+@media(max-width:510px) {
+  #initiative-bar label { font-size:12px }
+  #compare { font-size:12px; padding:6px }
+  #live-name { font-size:11px }
+}

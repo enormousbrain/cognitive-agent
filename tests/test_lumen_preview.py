@@ -69,6 +69,19 @@ class PreviewTests(unittest.TestCase):
         self.request(TURN, status=400, Authorization="Bearer token-marker")
         self.stream.assert_not_called()
 
+    def test_social_experiment_on_preview_has_no_server_persistence_or_faculty_calls(self):
+        trial = dict(op="social", kind="simulate", memory=None, profile="balanced", days=30,
+                     patterns=dict(mira="warm", rowan="mixed", theo="brusque"))
+        with patch.object(talk, "propose_question") as draft:
+            response = self.request(trial, **{"x-vercel-oidc-token": "token-marker"})
+            self.assertEqual(response["summary"]["theo"]["sessions"], 30)
+            self.assertEqual(self.request(dict(op="social", kind="summary", memory=None))
+                             ["summary"]["theo"]["sessions"], 0)
+            self.request({"op": "load"}, path="/api/social-memory", status=404)
+            self.request(dict(trial, model="gemini"), status=400)
+            draft.assert_not_called()
+            self.stream.assert_not_called()
+
     def test_feedback_comparison_works_with_or_without_gateway(self):
         trial = {"op": "reactions", "traits": self.request()["profiles"]["balanced"], "quiet": 12}
         with patch.object(talk, "propose_question") as draft:
@@ -142,16 +155,19 @@ class PackageTests(unittest.TestCase):
             dest = Path(tmp)
             command = [sys.executable, "-B", str(ROOT / "scripts/build_lumen_preview.py"), tmp]
             subprocess.run(command, check=True)
-            assets = {"public/" + name for name in ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs")}
+            assets = {"public/" + name for name in (
+                "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+                "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-                "study", "study_probes", "meeting", "loan")}
+                "study", "study_probes", "meeting", "loan", "social", "social_api")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
             config = json.loads((dest / "vercel.json").read_text())
             self.assertEqual(config["outputDirectory"], "public")
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
+            expected["/social"] = "/social.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
                              for name in set(talk.MODULES) | {"chimera/chimera.wasm",
                               "chimera/cmudict.txt", "chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}})
