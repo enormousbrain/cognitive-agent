@@ -1,7 +1,25 @@
 // Virtual monotonic time. No browser, real delays, microphone or provider required.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPause} from '../cognitive_agent/lab_web/initiative.mjs';
+import {checkInitiative, createPause} from '../cognitive_agent/lab_web/initiative.mjs';
+
+test('live slider edits cannot invalidate an earlier question on replay', async () => {
+  const traits = {curiosity: .95, caution: .15, confidence: .90};
+  const turns = [{at: 0, done: 2, message: 'A robot.', reply: 'Interesting.', cut: false}];
+  let body;
+  const post = async request => {
+    body = JSON.stringify(request);
+    return {json: async () => ({decision: {action: 'speak', topic: 'Robotics'}})};
+  };
+  const check = checkInitiative(post, {turns, now: 8, quiet: 6, traits,
+    model: 'mock', history: false, generate: false});
+  traits.confidence = 0;
+  const delivered = await check;
+  traits.caution = 1;
+  assert.deepEqual(delivered.traits, JSON.parse(body).traits);
+  assert.equal(delivered.traits.confidence, .9);
+  assert.equal(delivered.quiet, 6);
+});
 
 function trial(evaluate) {
   const events = new Map();
@@ -107,4 +125,20 @@ test('failed provider requests never trigger automatic retry', async () => {
   assert.equal(state.calls.length, 1);
   assert.deepEqual(state.results, []);
   assert.match(state.messages.at(-1), /skipped/);
+});
+
+test('a late draft cannot speak after the one-minute opportunity ends', async () => {
+  let tick = 0;
+  let callback;
+  const results = [];
+  const pause = createPause({
+    allowed: () => true, clock: () => tick,
+    later(fn) { callback = fn; }, clear() {},
+    evaluate() { tick = 61000; return ask; },
+    result: data => results.push(data), status() {}
+  });
+  pause.arm();
+  tick = 58000;
+  await callback();
+  assert.deepEqual(results, []);
 });

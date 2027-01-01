@@ -121,7 +121,7 @@ async function nativeMic(env, browser, hooks) {
   listen();
 }
 
-export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onActivity}, {
+export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onActivity, onStopCommand}, {
   env = globalThis, load = name => import(moduleURL(name))
 } = {}) {
   let api, physical, context, setup, player, preset, speed, browserVoice;
@@ -297,7 +297,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
       const decision = api ? api.policy.decide({text, final, speaking: !!overlap, overlapMs})
         : !overlap ? 'answer' : /^(yes|yeah|okay|mm+h?m+|right|uh huh)$/.test(words) ? 'continue'
         : final || isStop || words.includes(' ') || /^(?:actually|no|sorry)$/.test(words) ? 'yield' : 'duck';
-      if (decision === 'continue') {
+      if (!isStop && decision === 'continue') {
         player?.duck(false);
         if (final) endInput();
         return;
@@ -310,7 +310,10 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
       }
       if (!final) { onDraft(text); return; }
       endInput();
-      if (!isStop) onTurn(text.trim());
+      // A final stop command also withdraws permission for future initiatives.
+      // An interim "stop" might become a longer sentence.
+      if (isStop) onStopCommand?.();
+      else onTurn(text.trim());
     }
     const hooks = {
       signal, onTranscript: hear, onError: fail, onStatus() {},

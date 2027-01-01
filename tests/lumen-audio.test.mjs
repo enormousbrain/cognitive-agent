@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createAudio} from '../cognitive_agent/lab_web/lumen-audio.mjs';
 
 function fixture(load) {
-  const log = {mic: [], draft: [], errors: [], turns: [], interrupts: 0, activity: 0, progress: [], nodes: []};
+  const log = {mic: [], draft: [], errors: [], turns: [], interrupts: 0, stops: 0, activity: 0, progress: [], nodes: []};
   class Recognition {
     constructor() { log.reader = this; }
     start() { this.onstart(); }
@@ -47,6 +47,7 @@ function fixture(load) {
     onMic: active => log.mic.push(active),
     onActivity: () => log.activity++,
     onInterrupt: () => log.interrupts++,
+    onStopCommand: () => log.stops++,
     onError: text => log.errors.push(text)
   }, {env, load});
   const speak = (signal = new AbortController().signal) =>
@@ -105,7 +106,9 @@ test('stop is a playback command, not a forwarded transcript, and abort cannot a
   await audio.startMic(true);
   const first = speak();
   log.reader.emit(['stop', false]);
+  assert.equal(log.stops, 0);
   log.reader.emit(['stop', true]);
+  assert.equal(log.stops, 1);
   await assert.rejects(first, {name: 'AbortError'});
   assert.equal(log.interrupts, 1);
   assert.deepEqual(log.turns, []);
@@ -119,6 +122,17 @@ test('stop is a playback command, not a forwarded transcript, and abort cannot a
   await last;
   assert.deepEqual(log.progress, ['One two three']);
   audio.close();
+});
+
+test('confirmed quiet commands withdraw initiative permission even between utterances', async () => {
+  for (const text of ['Be quiet.', 'Stop talking!', 'hold on', 'wait', 'cancel', 'pause']) {
+    const {audio, log} = fixture();
+    await audio.startMic(true);
+    log.reader.emit([text, true]);
+    assert.equal(log.stops, 1);
+    assert.deepEqual(log.turns, []);
+    audio.close();
+  }
 });
 
 test('cancelled permission checks cannot activate a stopped listener', async () => {

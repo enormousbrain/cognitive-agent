@@ -112,6 +112,7 @@ async function post(data, signal) {
 
 async function refresh(seconds = 0) {
   if (active || !config) return;
+  if (seconds) experiment.suspend();
   const id = ++ticket;
   offset = Math.min(offset + seconds, 604800);
   controls();
@@ -174,6 +175,7 @@ const audio = createAudio({
     $('draft').textContent = text;
   },
   onTurn: text => send(text),
+  onStopCommand: experiment.disable,
   onInterrupt: () => { experiment.suspend(); interrupt(); },
   onError: warn,
   onMic: on => { listening = on; asking = false; controls(); }

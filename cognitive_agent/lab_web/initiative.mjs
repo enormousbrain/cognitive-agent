@@ -27,6 +27,10 @@ export function createPause({allowed, evaluate, result, status,
       try {
         const data = await evaluate(quiet, controller.signal);
         if (id !== generation || controller.signal.aborted || !allowed()) return;
+        if (clock() - started > 60000) {
+          status('Waiting for another turn');
+          return;
+        }
         request = null;
         result(data);
         const {action, retry} = data.decision;
@@ -60,6 +64,16 @@ export function createPause({allowed, evaluate, result, status,
   return {arm, cancel, activity};
 }
 
+// Keep the authorizing settings with the delivered question. Sliders are
+// mutable, but replay must always see the values used at the time of the check.
+export async function checkInitiative(post, {turns, now, quiet, traits, model, history, generate}, signal) {
+  const settings = {...traits};
+  const actual = Math.min(quiet, now - turns[turns.length - 1].done);
+  const response = await post({op: 'initiative', turns, now, quiet: actual, traits: settings,
+    enabled: true, model, history, generate}, signal);
+  return {...await response.json(), at: now, traits: settings, quiet: actual};
+}
+
 const names = {bold: 'Bold', balanced: 'Balanced', reserved: 'Reserved'};
 const traits = {curiosity: 'Curiosity', caution: 'Caution', confidence: 'Social confidence'};
 function paint(input) {
@@ -75,7 +89,7 @@ const node = (type, text, cls = '') => {
 };
 const signed = n => (n > 0 ? '+' : '') + n.toFixed(2);
 
-function showDecision(host, decision, source) {
+function showDecision(host, decision, source, expanded = !!host.querySelector('details[open]')) {
   host.textContent = '';
   const {action, topic, score, threshold, reason, terms, question, candidate} = decision;
   const title = node('div', '', 'line');
@@ -88,6 +102,7 @@ function showDecision(host, decision, source) {
   }
   if (Object.keys(terms).length) {
     const detail = node('details', '');
+    detail.open = expanded;
     const timing = node('div', '', 'line');
     timing.append(node('span', 'Minimum pause'), node('span', decision.delay + 's'));
     detail.append(node('summary', 'Score ' + score.toFixed(2) + ' · threshold ' + threshold.toFixed(2)), timing);
@@ -109,13 +124,14 @@ function showReactions(data) {
   $('second-pause').textContent = 'After a minute, the same person asks “' + data.opportunity +
     '” Each trial ends with a ' + data.quiet + 's pause.';
   const list = $('outcomes');
-  const open = Array.from(list.querySelectorAll('details[open]'), item => item.dataset.key);
+  const open = new Map(Array.from(list.querySelectorAll('.outcome[open]'),
+    item => [item.dataset.key, !!item.querySelector('details[open]')]));
   list.textContent = '';
   for (const [key, label] of Object.entries(reactions)) {
     const decision = data.results[key];
     const row = node('details', '', 'outcome');
     row.dataset.key = key;
-    row.open = open.includes(key);
+    row.open = open.has(key);
     const summary = node('summary', '');
     const name = node('div', '', 'response');
     const quote = key === 'interrupted' ? 'Speech cut at the final word' : '“' + data.reactions[key] + '”';
@@ -129,7 +145,7 @@ function showReactions(data) {
       node('small', Object.keys(decision.terms).length ? 'Score ' + decision.score.toFixed(2) : 'Boundary'));
     summary.append(name, change, verdict);
     const details = node('div', '', 'decision');
-    showDecision(details, decision);
+    showDecision(details, decision, null, open.get(key));
     row.append(summary, details);
     list.append(row);
   }
@@ -143,14 +159,9 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
   const status = text => { $('initiative-status').textContent = text; };
   const pause = createPause({
     allowed: () => toggle.checked && !dialog.open && allowed(),
-    async evaluate(quiet, signal) {
-      const at = time();
-      const settings = profiles[selected];
-      const turns = getTurns();
-      const actual = Math.min(quiet, at - turns[turns.length - 1].done);
-      const res = await post({op: 'initiative', turns, now: at, quiet: actual, traits: settings, enabled: true,
+    evaluate(quiet, signal) {
+      return checkInitiative(post, {turns: getTurns(), now: time(), quiet, traits: profiles[selected],
         model: $('model').value, history: $('history').checked, generate: $('generate').checked}, signal);
-      return {...await res.json(), at, traits: settings, quiet: actual};
     },
     result(data) {
       const {decision, source} = data;
@@ -179,6 +190,12 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     $('generate').checked = false;
     suspend();
     sync();
+  }
+  function disable() {
+    toggle.checked = false;
+    pause.cancel();
+    sync();
+    interrupt();
   }
 
   function compare() {
@@ -307,8 +324,8 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     build();
   }
   toggle.onchange = () => {
+    if (!toggle.checked) return disable();
     suspend();
-    if (!toggle.checked) interrupt();
     sync();
   };
   $('generate').onchange = () => { suspend(); interrupt(); };
@@ -339,6 +356,6 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
   };
   return {
     init(values) { presets = values; reset(); },
-    arm: pause.arm, activity: pause.activity, suspend, reset, modelChanged, status
+    arm: pause.arm, activity: pause.activity, suspend, disable, reset, modelChanged, status
   };
 }
