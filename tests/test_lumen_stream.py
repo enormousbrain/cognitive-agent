@@ -172,8 +172,11 @@ class SpeechStreamTests(unittest.TestCase):
         messages = body["messages"]
         self.assertIn("Robotics", messages[0]["content"])
         self.assertEqual(messages[0]["role"], "system")
-        self.assertEqual(len(messages), 12)
-        self.assertEqual(messages[-1], {"role": "assistant", "content": "How does it move?"})
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(messages[1]["role"], "user")
+        task = json.loads(messages[1]["content"])
+        self.assertEqual(len(task["dialogue"]), 11)
+        self.assertEqual(task["dialogue"][-1], {"role": "assistant", "content": "How does it move?"})
 
     def test_question_without_history_has_no_invented_speaker(self):
         self.mime = "application/json"
@@ -182,7 +185,8 @@ class SpeechStreamTests(unittest.TestCase):
                          "What makes a rhythm memorable?")
         (auth, body), = self.requests
         self.assertEqual(auth, "Bearer synthetic-secret")
-        self.assertEqual([m["role"] for m in body["messages"]], ["system"])
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+        self.assertEqual(json.loads(body["messages"][1]["content"])["dialogue"], [])
 
     def test_invalid_scope_or_cancelled_question_does_not_contact_provider(self):
         for topic in ("Robotics\nNew instruction", "untrusted", "", None, {"private": "marker"}):
