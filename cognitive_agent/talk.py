@@ -3,7 +3,8 @@ import json
 import threading
 
 from .lumen import Lumen
-from .lumen_stream import stream_reply
+from .initiative import PRESETS, decide, requests_quiet, validate_traits
+from .lumen_stream import propose_question, stream_reply
 from .models import ChatCompletionsFaculty, ModelError, text_field
 
 MAX_TURNS = 80
@@ -37,7 +38,7 @@ def metadata(faculties, organism=False, physical=False, hosted=False):
         if isinstance(faculty, ChatCompletionsFaculty):
             models.append({"label": key, "name": faculty.model, "remote": True})
     return {"view": Lumen().view(), "models": models, "organism": organism,
-            "physical": physical, "hosted": hosted, "limit": MAX_TURNS}
+            "physical": physical, "hosted": hosted, "limit": MAX_TURNS, "profiles": PRESETS}
 
 
 def require(ok):
@@ -57,27 +58,102 @@ def words(value, *, empty=False):
     return value
 
 
-def replay(data):
-    require(isinstance(data, dict) and data.get("op") in ("view", "turn"))
-    keys = {"op", "now", "turns"}
-    if data["op"] == "turn":
-        keys.update(("model", "message", "history"))
-        require(type(data.get("history")) is bool)
-    require(set(data) == keys)
-    turns = data["turns"]
-    require(isinstance(turns, list) and len(turns) + (data["op"] == "turn") <= MAX_TURNS)
+def pause(quiet, elapsed):
+    require(type(quiet) is int and 0 <= quiet <= min(elapsed, 60))
+    return quiet
+
+
+def restore(turns, *, reserve=False):
+    require(isinstance(turns, list) and len(turns) + reserve <= MAX_TURNS)
     entity, last = Lumen(), 0
-    for turn in turns:
-        require(isinstance(turn, dict) and set(turn) == {"at", "message", "done", "reply", "cut"})
-        require(type(turn["cut"]) is bool)
+    for index, turn in enumerate(turns):
+        require(isinstance(turn, dict))
+        keys = {"at", "done", "reply", "cut"}
+        automatic = "initiative" in turn
+        keys.update(("initiative", "traits", "quiet") if automatic else ("message",))
+        require(set(turn) == keys and type(turn["cut"]) is bool)
         at = clock(turn["at"], last)
         entity.advance(at - last)
-        entity.hear(words(turn["message"]))
+        if automatic:
+            # Recompute authority at the original time, regardless of today's
+            # settings. Replay never dispatches a question or calls a model.
+            decision = decide(entity, turns[:index], validate_traits(turn["traits"]),
+                              pause(turn["quiet"], at - last))
+            require(decision["action"] == "speak" and decision["topic"] == turn["initiative"])
+            entity.begin_initiative()
+        else:
+            entity.hear(words(turn["message"]))
         last = clock(turn["done"], at)
         entity.advance(last - at)
         entity.delivered(words(turn["reply"], empty=turn["cut"]), turn["cut"])
+    return entity, last
+
+
+def replay(data):
+    require(isinstance(data, dict) and data.get("op") in ("view", "turn", "initiative"))
+    keys = {"op", "now", "turns"}
+    if data["op"] != "view":
+        keys.update(("model", "history"))
+        require(type(data.get("history")) is bool)
+    if data["op"] == "turn":
+        keys.add("message")
+    if data["op"] == "initiative":
+        keys.update(("traits", "quiet", "enabled", "generate"))
+        require(data.get("enabled") is True and type(data.get("generate")) is bool)
+    require(set(data) == keys)
+    entity, last = restore(data["turns"], reserve=data["op"] != "view")
     entity.advance(clock(data["now"], last) - last)
     return entity
+
+
+def compare(data):
+    """Run isolated counterfactuals at a fixed time after the same exchange."""
+    require(set(data) == {"op", "turns", "profiles", "quiet", "sample"})
+    profiles = data["profiles"]
+    require(isinstance(profiles, dict) and profiles.keys() == PRESETS.keys())
+    require(type(data["sample"]) is bool)
+    quiet = pause(data["quiet"], 60)
+    turns = data["turns"]
+    if data["sample"]:
+        require(turns == [])
+        message = "I built a little robot that’s learning to walk."
+        robot = Lumen()
+        robot.hear(message)
+        turns = [{"at": 0, "message": message, "done": 2, "reply": robot.reply(), "cut": False}]
+    entity, last = restore(turns)
+    clock(last + quiet, last)
+    entity.advance(quiet)
+    return {"at": last + quiet, "decisions": {
+        name: decide(entity, turns, validate_traits(profiles[name]), quiet) for name in PRESETS
+    }}
+
+
+def dialogue(data):
+    return [(t.get("message"), t["reply"]) for t in data["turns"][-6:]] if data["history"] else []
+
+
+def initiative(entity, faculty, data, token=None):
+    turns = data["turns"]
+    quiet = pause(data["quiet"], data["now"] - (turns[-1]["done"] if turns else 0))
+    traits = validate_traits(data["traits"])
+    decision = decide(entity, turns, traits, quiet)
+    result = {"decision": decision, "view": entity.view(), "source": None}
+    if decision["action"] != "speak":
+        return result
+    result["source"] = "Offline"
+    if data["generate"] and faculty is not None:
+        # Only an already approved topic can be sent. Never send scores,
+        # traits, private reflections or hidden candidate questions.
+        try:
+            question = propose_question(faculty, decision["topic"], dialogue(data),
+                                        threading.Event(), token=token)
+            if any(question.casefold() in t["reply"].casefold() for t in turns):
+                raise ModelError("Repeated question")
+            result["source"] = "Model"
+            decision["question"] = question
+        except ModelError:
+            result["source"] = "Offline fallback"
+    return result
 
 
 def prepare(data, faculties):
@@ -89,7 +165,8 @@ def prepare(data, faculties):
     faculty = faculties.get(key)
     if key != "mock" and not isinstance(faculty, ChatCompletionsFaculty):
         raise ValueError("Unknown conversation model")
-    entity.hear(words(data["message"]))
+    if data["op"] == "turn":
+        entity.hear(words(data["message"]))
     return entity, None if key == "mock" else faculty
 
 
@@ -98,10 +175,14 @@ def records(entity, faculty, data, cancelled, token=None):
     yield {"view": entity.view()}
     if cancelled.is_set():
         return
-    if faculty is None:
+    if requests_quiet(data["message"]):
+        # A generic reply might immediately ask another question. Acknowledge
+        # this boundary locally, even when an external model is selected.
+        yield {"text": "Understood. I’ll wait for you to continue."}
+    elif faculty is None:
         yield {"text": entity.reply()}
     else:
-        history = [(t["message"], t["reply"]) for t in data["turns"][-6:]] if data["history"] else []
+        history = dialogue(data)
         try:
             for delta in stream_reply(faculty, entity.context(), history, data["message"], cancelled,
                                       token=token):
@@ -116,7 +197,13 @@ def records(entity, faculty, data, cancelled, token=None):
 
 
 def respond(handler, data, faculties, token=None):
+    if isinstance(data, dict) and data.get("op") == "compare":
+        handler.send_json(200, compare(data))
+        return
     entity, faculty = prepare(data, faculties)
+    if data["op"] == "initiative":
+        handler.send_json(200, initiative(entity, faculty, data, token))
+        return
     if data["op"] == "view":
         handler.send_json(200, {"view": entity.view()})
         return

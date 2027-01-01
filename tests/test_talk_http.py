@@ -7,9 +7,12 @@ from tempfile import TemporaryDirectory
 import threading
 import unittest
 
+from unittest.mock import patch
+
+from cognitive_agent.initiative import PRESETS
 from cognitive_agent.lab import Handler
 from cognitive_agent.talk import MODULES
-from cognitive_agent.models import ChatCompletionsFaculty, MockFaculty
+from cognitive_agent.models import ChatCompletionsFaculty, MockFaculty, ModelError
 
 
 VIEW = {"op": "view", "now": 0, "turns": []}
@@ -65,7 +68,7 @@ class TalkHTTPTests(unittest.TestCase):
         self.assertFalse(config["organism"])
         self.assertIn("mock", [m["label"] for m in config["models"]])
         self.assertEqual(config["view"]["name"], "Lumen")
-        for path in ("/talk", "/lumen.js", "/lumen.css", "/lumen-audio.mjs"):
+        for path in ("/talk", "/lumen.js", "/lumen.css", "/lumen-audio.mjs", "/initiative.mjs"):
             self.assertTrue(self.request(path=path))
         lines = self.request(TURN)
         self.assertEqual(lines[0]["view"]["name"], "Lumen")
@@ -145,6 +148,91 @@ class TalkHTTPTests(unittest.TestCase):
         turns = [{**PAST, "at": i, "done": i + 1, "message": "Hello"} for i in range(81)]
         self.request({**VIEW, "now": 81, "turns": turns[:80]})
         self.request({**VIEW, "now": 81, "turns": turns}, status=400)
+
+    def opportunity(self, **kwargs):
+        human = {"at": 0, "done": 2, "message": "I built a robot. SYNTHETIC", "reply": "Interesting!", "cut": False}
+        return {"op": "initiative", "now": 14, "turns": [human], "quiet": 12,
+                "enabled": True, "traits": PRESETS["bold"], "model": "mock",
+                "generate": False, "history": False, **kwargs}
+
+    def test_silent_counterfactuals_and_live_decision_use_the_same_policy(self):
+        base = self.opportunity()
+        comparison = {"op": "compare", "profiles": PRESETS, "quiet": 12,
+                      "turns": base["turns"], "sample": False}
+        with patch("cognitive_agent.talk.propose_question") as propose:
+            snapshot = self.request(comparison)
+            self.assertEqual(snapshot, self.request(comparison))
+            for key, action in (("bold", "speak"), ("balanced", "wait"), ("reserved", "reflect")):
+                actual = self.request({**base, "traits": PRESETS[key]})
+                self.assertEqual(snapshot["decisions"][key], actual["decision"])
+                self.assertEqual(actual["decision"]["action"], action)
+                self.assertEqual(bool(actual["decision"]["question"]), action == "speak")
+            example = self.request({**comparison, "turns": [], "sample": True})
+            self.assertEqual(example["decisions"]["balanced"]["retry"], 2)
+            self.request({**comparison, "sample": True}, status=400)
+            self.request({**comparison, "profiles": {}}, status=400)
+            self.request({**comparison, "model": "mock"}, status=400)
+            propose.assert_not_called()
+
+    def test_initiative_replay_is_timed_delivery_only_and_cannot_chain(self):
+        data = self.opportunity()
+        result = self.request(data)
+        first = result["decision"]
+        automatic = {"initiative": first["topic"], "quiet": data["quiet"], "traits": data["traits"],
+                     "at": data["now"], "done": 16, "reply": first["question"], "cut": False}
+        turns = data["turns"] + [automatic]
+        snapshot = {**VIEW, "turns": turns, "now": 16}
+        with patch("cognitive_agent.talk.propose_question") as propose:
+            after = self.request(snapshot)["view"]
+            self.assertEqual(after, self.request(snapshot)["view"])
+            control = self.request({**snapshot, "turns": turns[:1]})["view"]
+            self.assertEqual(after["interests"], control["interests"])
+            self.assertEqual(after["reflections"], control["reflections"])
+            self.assertLess(after["signals"]["energy"], control["signals"]["energy"])
+            held = self.request({**data, "turns": turns, "now": 90, "generate": True})
+            self.assertEqual(held["decision"]["action"], "hold")
+            interrupted = self.request({**snapshot, "turns": [turns[0], {**automatic, "reply": "Does", "cut": True}]})
+            self.assertGreater(interrupted["view"]["signals"]["caution"], after["signals"]["caution"])
+            propose.assert_not_called()
+        for diff in ({"message": "I will be back"}, {"traits": PRESETS["reserved"]},
+                     {"initiative": "Nature"}, {"quiet": 13}, {"quiet": 0}):
+            self.request({**snapshot, "turns": [turns[0], {**automatic, **diff}]}, status=400)
+
+    def test_quiet_request_never_prompts_a_follow_up_or_model_call(self):
+        self.handler.faculties["fake"] = ChatCompletionsFaculty("fake", "https://example.invalid", "test")
+        with patch("cognitive_agent.talk.stream_reply") as calls:
+            for model in ("mock", "fake"):
+                request = {**TURN, "model": model, "message": "Please don't interrupt me."}
+                reply = self.request(request)[1]["text"]
+                self.assertIn("wait", reply)
+                self.assertNotIn("?", reply)
+            calls.assert_not_called()
+
+    def test_off_scope_provider_requests_are_never_sent(self):
+        self.handler.faculties["fake"] = ChatCompletionsFaculty("fake", "https://example.invalid", "test")
+        data = self.opportunity(model="fake", generate=True)
+        with patch("cognitive_agent.talk.propose_question", return_value="What did it do next?") as propose:
+            for diff in ({"enabled": False}, {"generate": 1}, {"traits": {}}, {"quiet": -1},
+                         {"quiet": 13}, {"quiet": True}, {"quiet": 61, "now": 90},
+                         {"topic": "arbitrary"}, {"model": "unconfigured"}):
+                self.request({**data, **diff}, status=400)
+            for diff in ({"traits": PRESETS["reserved"]}, {"traits": PRESETS["balanced"]},
+                         {"generate": False}, {"model": "mock"},
+                         {"turns": [{**data["turns"][0], "message": "Please don't interrupt me."}]}):
+                self.request({**data, **diff})
+            propose.assert_not_called()
+            approved = self.request(data)
+            self.assertEqual(approved["source"], "Model")
+            self.assertEqual(propose.call_args.args[1:3], ("Robotics", []))
+            self.assertNotIn("SYNTHETIC", repr(propose.call_args))
+            self.request({**data, "history": True})
+            self.assertEqual(propose.call_args.args[2][0][0], data["turns"][0]["message"])
+            propose.side_effect = ModelError("synthetic failure")
+            fallback = self.request(data)
+            self.assertEqual(propose.call_count, 3)
+            self.assertEqual(fallback["source"], "Offline fallback")
+            self.assertNotIn("synthetic failure", repr(fallback))
+            self.assertEqual(fallback["decision"]["question"], fallback["decision"]["candidate"])
 
     def test_organism_asset_names_are_intact(self):
         self.assertIn("roll-edit.mjs", MODULES)

@@ -185,6 +185,13 @@ class Lumen:
             self.cause = "Heard a conversational turn"
         self._goals()
 
+    def begin_initiative(self):
+        """Open an authorized delivery without fabricating a speaker observation."""
+        if self.awaiting or self.state["stopped"]:
+            raise ValueError("Cannot initiate during another delivery")
+        self.awaiting = True
+        self.cause = "Lumen chose to ask a follow-up during a pause"
+
     def delivered(self, text, interrupted):
         """A delivery is an observation about the interaction, never evidence about the world."""
         if not isinstance(text, str) or type(interrupted) is not bool:
