@@ -1,0 +1,71 @@
+"""Single-function entrypoint for a deployment-protected Vercel preview."""
+from http.server import BaseHTTPRequestHandler
+import json
+import os
+import re
+
+from cognitive_agent import talk
+from cognitive_agent.models import ChatCompletionsFaculty
+
+
+GATEWAY = ChatCompletionsFaculty(
+    "gemini", "https://ai-gateway.vercel.sh/v1/chat/completions", "google/gemini-3.5-flash-lite"
+)
+MAX_BODY = 256_000
+
+
+class handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Keep request details out of application logs.
+
+    def send_json(self, status, value):
+        body = json.dumps(value, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def single(self, name):
+        values = self.headers.get_all(name, [])
+        return values[0] if len(values) == 1 else ""
+
+    def gateway(self):
+        # The platform injects this header at its edge. Never trust it when
+        # running this handler standalone, and never mutate process credentials.
+        token = None
+        if os.environ.get("VERCEL_ENV") == "preview":
+            if os.environ.get("VERCEL") == "1":
+                token = self.single("x-vercel-oidc-token")
+            token = token or os.environ.get("VERCEL_OIDC_TOKEN")
+        return ({GATEWAY.label: GATEWAY}, token) if token else ({}, None)
+
+    def do_GET(self):
+        if self.path != "/api/lumen":
+            return self.send_json(404, {"error": "Not found"})
+        faculties, _ = self.gateway()
+        self.send_json(200, talk.metadata(faculties, organism=True, physical=True, hosted=True))
+
+    def do_POST(self):
+        if self.path != "/api/lumen":
+            return self.send_json(404, {"error": "Not found"})
+        host = self.single("Host")
+        if (not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", host)
+                or self.single("Origin") != "https://" + host):
+            return self.send_json(403, {"error": "Same HTTPS origin required"})
+        length = self.single("Content-Length")
+        if ("Transfer-Encoding" in self.headers or not re.fullmatch(r"[0-9]{1,6}", length)
+                or not 0 < int(length) <= MAX_BODY
+                or self.single("Content-Type").split(";", 1)[0].strip().lower() != "application/json"):
+            return self.send_json(400, {"error": "Expected a bounded JSON request"})
+        try:
+            body = self.rfile.read(int(length))
+            if len(body) != int(length):
+                raise ValueError
+            data = json.loads(body.decode("utf-8"))
+            faculties, token = self.gateway()
+            talk.respond(self, data, faculties, token=token)
+        except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+            self.send_json(400, {"error": "Invalid conversation request"})

@@ -1,0 +1,149 @@
+:root {
+  color-scheme: dark;
+  --ink:#e9f1f4; --muted:#a1b2c3; --mint:#6ce4ca; --line:#273340; --bg:#0c1119;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "DejaVu Sans", sans-serif; color:var(--ink); background:var(--bg);
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body, h1, h2, h3, p { margin:0 }
+body { display:flex; flex-direction:column; height:100vh; height:100dvh }
+button, select, input { color:inherit; font:inherit; accent-color:var(--mint) }
+button, select, label, summary { cursor:pointer }
+button, select {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  background:#17202b; border:1px solid #324050; border-radius:10px;
+  padding:8px 13px; font-size:13px; line-height:1.5; transition:background .18s
+}
+button:hover, select:hover, summary:hover { background:#22313d }
+button[aria-pressed=true],button[aria-expanded=true] { background:#123630; color:var(--mint); border-color:#275b53 }
+:focus-visible { outline:2px solid #b1a2ff; outline-offset:3px }
+:disabled { opacity:.55; cursor:default }
+a { color:inherit; text-decoration:none }
+svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round }
+header,nav,#home,.line,.top,form,#starters,#options { display:flex; align-items:center; gap:10px }
+header,.line,.top { justify-content:space-between }
+header { padding:15px 3vw; border-bottom:1px solid var(--line) }
+#home { font-size:17px; font-weight:650; letter-spacing:-.4px }
+#home svg { width:30px; height:30px; color:var(--mint); stroke-width:1.6 }
+#options { background:#121b26; padding:16px 3vw; gap:28px; border-bottom:1px solid var(--line); align-items:start }
+#options label { display:block; margin-bottom:5px; font-size:14px }
+#speed,#voice { display:block; margin-top:6px }
+#rate, time, b { font-variant-numeric: tabular-nums }
+small,#cause,aside p { font-size:13px; color:var(--muted); display:block }
+main { flex:1; display:grid; grid-template-columns:minmax(0,1fr) clamp(375px,38vw,550px); min-height:0 }
+.solo main { display:block }
+.room {
+  width:100%; max-width:960px; margin:auto; height:100%; min-height:0;
+  display:flex; flex-direction:column; padding:24px clamp(24px,4vw,80px);
+  background:radial-gradient(ellipse at 50% 30%,#11202b,transparent 55%)
+}
+.top { font-size:13px; color:var(--muted) }
+.top label { display:flex; align-items:center; gap:6px; min-width:0 }
+#model { min-width:0; max-width:min(28vw,280px); color:var(--ink); text-overflow:ellipsis }
+.identity { text-align:center; margin:auto 0; padding:12px 0 }
+canvas {
+  width:clamp(175px,38vh,360px); max-width:90%; display:block; margin:auto;
+  background:radial-gradient(ellipse closest-side, #4a9cb720,transparent);
+  filter:drop-shadow(0 0 14px #55edc34a)
+}
+h1 { font-size:clamp(30px,3.5vw,47px); font-weight:520; letter-spacing:-1.7px }
+#status { font-size:14px; color:var(--mint); margin-top:4px }
+#log { overflow:auto; overflow-wrap:anywhere; scrollbar-width:thin; padding:0 8px }
+#log:empty { display:none }
+.started .identity { margin:12px 0 6px; display:flex; align-items:center; justify-content:center; gap:10px }
+.started canvas { width:90px; margin:0 }
+.started h1 { font-size:18px; letter-spacing:-.5px }
+.started #status { margin:0 }
+.started #log { flex:1; border-top:1px solid var(--line) }
+#log div { margin:20px 0; max-width:85%; width:fit-content }
+#log .you { margin-left:auto; text-align:right }
+#log .lumen>small { color:var(--mint) }
+#log p { font-size:17px; text-align:left; white-space:pre-wrap; margin-top:5px }
+#log .you p { border-radius:16px 16px 2px 16px; background:#202e40; padding:10px 16px }
+#starters { flex-wrap:wrap; justify-content:center; margin-bottom:20px; gap:8px }
+#starters button { background:transparent; border-radius:22px; color:#c2d2df }
+#starters button:hover { background:#253341 }
+form { background:#18222e; border:1px solid #3a4c60; border-radius:23px; padding:9px; margin-top:10px }
+form:focus-within { border-color:var(--mint) }
+#message { background:transparent; border:0; outline:0; font-size:16px; min-width:0; flex:1 }
+#message::placeholder { color:var(--muted) }
+#mic,#send { border-radius:50%; padding:0; width:42px; height:42px; flex-shrink:0 }
+#mic svg,#send svg { width:23px; height:23px }
+#send { background:var(--mint); color:#0a2525 }
+#cut { color:#ffb899 }
+#draft,#warning { font-size:14px; color:#c0b8ff; overflow-wrap:anywhere; max-height:80px; overflow:auto }
+#warning { color:#ffbf99 }
+#privacy { font-size:12px; text-align:center; margin:12px auto 0; max-width:510px }
+aside { background:#101822; border-left:1px solid var(--line); overflow:auto; padding:24px clamp(20px,2.6vw,40px) }
+h2 { font-size:19px; letter-spacing:-.6px; font-weight:600 }
+.live { color:var(--mint); font-size:12px }
+.live:before { content:''; width:7px; height:7px; display:inline-block; margin-right:7px; border-radius:50%; background:currentColor }
+.time { margin:15px 0; color:var(--muted) }
+.time button { padding:5px 11px; font-size:12px }
+aside section { padding:19px 0; border-top:1px solid var(--line) }
+h3 { color:var(--muted); font-size:11px; font-weight:600; letter-spacing:1.55px; text-transform:uppercase; margin-bottom:11px }
+strong { font-weight:550; display:block; margin:5px 0 }
+#intent { font-size:19px; letter-spacing:-.55px }
+.tag { font-size:13px; color:#c7b1ff; text-transform:capitalize }
+#signals { display:grid; grid-template-columns:1fr 1fr; gap:14px 23px; margin-top:16px }
+#signals>div { position:relative; font-size:13px; text-transform:capitalize; --accent:#91b7f9 }
+#signals>div:before { content:attr(data-delta); position:absolute; right:38px; bottom:8px; font-size:11px; color:var(--accent) }
+#signals .curiosity,#signals .interest,#signals .surprise { --accent:var(--mint) }
+#signals .excitement,#signals .satisfaction { --accent:#bfa0ff }
+#signals .frustration,#signals .caution,#signals .uncertainty { --accent:#f6b18f }
+b { float:right; font-size:13px; font-weight:500; color:var(--muted) }
+.track { height:4px; border-radius:3px; margin-top:5px; background:#293746 }
+.track div { height:100%; background:var(--accent); border-radius:inherit; transition:width .45s }
+summary { font-size:14px; padding:10px; border-radius:9px }
+summary::marker { color:#8294a6; font-size:11px }
+.selected summary { color:var(--mint); background:#153430 }
+.selected b { color:inherit }
+details p { padding:8px 10px }
+aside small { margin:7px 0 14px; font-size:12px }
+#reflections p { margin:6px 0 }
+@media(max-width:950px) {
+  #signals { gap:12px }
+  #options { gap:16px }
+  .room { padding:16px }
+  .started canvas { width:62px }
+}
+@media(max-width:740px), (max-height:620px) {
+  body { height:auto }
+  header { flex-wrap:wrap; padding:13px 16px }
+  main { display:block }
+  #options { flex-wrap:wrap; padding:14px }
+  .room { height:clamp(520px,80vh,750px); height:clamp(520px,80dvh,750px) }
+  canvas { width:min(32vh,260px) }
+  aside { border-left:none; border-top:1px solid var(--line); padding:20px }
+  #model { max-width:34vw }
+  #log p { font-size:16px }
+  .started h1 { font-size:16px }
+}
+@media(max-width:510px) {
+  nav { justify-content:space-between; width:100%; gap:6px }
+  nav button { padding:7px 10px; flex:1; white-space:nowrap; font-size:12px }
+  nav svg { display:none }
+  #home { font-size:16px }
+  #home svg { width:24px; height:24px }
+  #starters { margin-bottom:6px; gap:6px }
+  #starters button { font-size:12px; padding:7px 10px }
+  #privacy { font-size:11px }
+  #options label,.top,.started #status { font-size:12px }
+  .started h1 { display:none }
+  #signals>div:before { position:static; float:left; margin-right:3px }
+  #cut { padding:6px }
+}
+@media(max-height:720px) {
+  canvas { width:150px }
+  .identity { padding:2px 0 }
+  h1 { font-size:26px }
+}
+@media(prefers-reduced-motion:reduce) {
+  * { transition:none !important }
+}
+@supports not (aspect-ratio: 1) {
+  .started #status { margin-left:10px }
+  #home svg,nav button+button, form button { margin-right:6px }
+  #starters button,nav button { margin:3px }
+  .top label>* { margin-left:6px }
+}

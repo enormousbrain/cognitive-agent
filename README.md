@@ -84,6 +84,14 @@ The conversation panel includes an offline deterministic mock and supports
 operator-configured HTTP model faculties. To select real models without
 changing the cognitive engine, see [Conversational faculties](docs/model-adapter.md).
 
+### Talk to Lumen
+
+Open [Talk to Lumen](http://127.0.0.1:8765/talk) for a conversation with a
+live cognitive observer. Start in Offline mode or choose a configured model.
+Use the [conversation validation guide](docs/talk-to-lumen.md) when changing
+Cognitive Agent behavior. It covers the paired robot experiment, duplex
+Organism speech, the Chimera renderer and protected preview checks.
+
 ### Follow an entity over a week
 
 Open [Longitudinal study](http://127.0.0.1:8765/study) in the running lab.

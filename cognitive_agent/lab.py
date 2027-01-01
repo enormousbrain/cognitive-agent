@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import study_api
+from . import study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -273,6 +273,7 @@ def converse(scenario, message, model, faculties):
 class Handler(BaseHTTPRequestHandler):
     faculties = {"mock": MockFaculty()}
     model_lock = threading.Lock()
+    organism_web = None
     study_path = Path.home() / ".cognitive-agent" / "study.sqlite3"
 
     def study_store(self):
@@ -292,13 +293,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+        extra = " 'wasm-unsafe-eval'" if self.path == "/talk" else ""
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'" + extra + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(payload)
 
     def do_GET(self):
         if not self.valid_host():
             self.send_error(403)
+            return
+        if self.path == "/api/lumen":
+            physical = all(talk.asset(self.organism_web, path) for path in talk.PHYSICAL)
+            self.send_json(200, talk.metadata(self.faculties, bool(self.organism_web), physical))
+            return
+        if self.path.startswith("/organism/"):
+            item = talk.asset(self.organism_web, self.path.removeprefix("/organism/"))
+            if item:
+                path, mime = item
+                self.send_content(200, path.read_bytes(), mime)
+            else:
+                self.send_error(404)
             return
         if self.path == "/api/models":
             self.send_json(200, {"models": [{"label": k, "model_id": getattr(v, "model", k), "remote": k != "mock"} for k, v in self.faculties.items()]})
@@ -309,7 +323,11 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
-        assets = {"/study": ("study.html", "text/html"),
+        assets = {"/talk": ("lumen.html", "text/html"),
+                  "/lumen.css": ("lumen.css", "text/css"),
+                  "/lumen.js": ("lumen.js", "application/javascript"),
+                  "/lumen-audio.mjs": ("lumen-audio.mjs", "application/javascript"),
+                  "/study": ("study.html", "text/html"),
                   "/meeting.css": ("meeting.css", "text/css"),
                   "/meeting.js": ("meeting.js", "application/javascript"),
                   "/study.css": ("study.css", "text/css"),
@@ -326,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
-        if self.path not in ("/api/evaluate", "/api/converse", "/api/study"):
+        if self.path not in ("/api/evaluate", "/api/converse", "/api/study", "/api/lumen"):
             self.send_error(404)
             return
         # No cross-origin requests; reject browser requests initiated from other origins.
@@ -338,7 +356,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BYTES or self.headers.get_content_type() != "application/json":
                 raise ValueError("invalid JSON body or size")
             payload = json.loads(self.rfile.read(size))
-            if self.path == "/api/study":
+            if self.path == "/api/lumen":
+                talk.respond(self, payload, self.faculties)
+            elif self.path == "/api/study":
                 try:
                     result = study_api.handle(payload, self.study_store())
                 except (OSError, sqlite3.Error):
@@ -370,7 +390,13 @@ def main():
     parser.add_argument("--model-config", help="Local JSON model configuration; defaults to offline mock only")
     parser.add_argument("--study-db", type=Path, default=Handler.study_path,
                         help="SQLite file for local longitudinal checkpoints")
+    parser.add_argument("--organism-web", type=Path,
+                        help="Trusted local Organism web directory for duplex speech")
     args = parser.parse_args()
+    if args.organism_web:
+        missing = sorted(p for p in talk.MODULES if not talk.asset(args.organism_web, p))
+        if missing:
+            parser.error(f"Incomplete Organism web directory. Missing {missing[0]}")
     try:
         faculties = load_faculties(args.model_config)
     except (OSError, ValueError, TypeError) as error:
@@ -379,6 +405,7 @@ def main():
         pass
     ConfiguredHandler.faculties = faculties
     ConfiguredHandler.study_path = args.study_db
+    ConfiguredHandler.organism_web = args.organism_web
     with ThreadingHTTPServer(("127.0.0.1", args.port), ConfiguredHandler) as server:
         print(f"Cognitive Lab: http://127.0.0.1:{server.server_port}", flush=True)
         try:

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talk to Lumen · Cognitive Lab</title>
+<link rel="stylesheet" href="/lumen.css">
+<script type="module" src="/lumen.js"></script>
+</head>
+<body>
+<header>
+  <a id="home" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4" fill="currentColor"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>Cognitive Lab</a>
+  <nav aria-label="Session">
+    <button id="reset" disabled>New session</button>
+    <button id="settings" aria-expanded="false" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg>Settings</button>
+    <button id="inspect" aria-pressed="true" aria-controls="observer">Observer</button>
+  </nav>
+</header>
+<section id="options" hidden aria-label="Conversation settings">
+  <label>Speaking voice<select id="voice"></select><small id="renderer"></small></label>
+  <label>Speed <output id="rate">1.35×</output><input id="speed" type="range" min=".75" max="1.75" step=".05" value="1.35"></label>
+  <div>
+    <label><input type="checkbox" id="history" checked disabled> Include up to six recent exchanges with the selected model</label>
+    <label><input type="checkbox" id="service"> Allow browser speech recognition that may send audio off device</label>
+    <small>Default input uses on-device English recognition and may request a language pack. Use headphones for interruptions.</small>
+  </div>
+</section>
+<main>
+  <section class="room" aria-label="Conversation">
+    <div class="top">
+      <label>Model <select id="model" disabled><option>Connecting…</option></select></label>
+      <label><input type="checkbox" id="sound" disabled> <span id="engine">Voice</span></label>
+    </div>
+    <div class="identity">
+      <canvas aria-hidden="true" width="580" height="400"></canvas>
+      <h1>Talk to Lumen</h1><p id="status" role="status">Connecting…</p>
+    </div>
+    <div id="log" role="log" aria-label="Transcript" aria-live="off" tabindex="0"></div>
+    <div id="starters" hidden>
+      <button>I built a little robot that’s learning to walk.</button>
+      <button>How are you feeling?</button>
+      <button>I’ll be back in 10 minutes.</button>
+    </div>
+    <div id="warning" role="alert"></div>
+    <div id="draft"></div>
+    <form>
+      <button type="button" id="mic" disabled aria-pressed="false" title="Start microphone" aria-label="Start microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <input type="text" id="message" placeholder="Message Lumen…" aria-label="Message" maxlength="1000" autocomplete="off" required disabled>
+      <button type="button" id="cut" hidden>Interrupt</button>
+      <button id="send" type="submit" title="Send" aria-label="Send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l7-7 7 7m-7-7v15"/></svg></button>
+    </form>
+    <small id="privacy">Use synthetic examples only.</small>
+  </section>
+  <aside id="observer" aria-label="Cognitive observer">
+    <div class="line"><h2>Cognitive observer</h2><span class="live" id="live">Starting</span></div>
+    <div class="line time"><time id="clock">00:00:00</time><div><button id="minutes" disabled>+10 min</button> <button id="day" disabled>+1 day</button></div></div>
+    <section>
+      <div class="line"><h3>Current intent</h3><span class="tag" id="delivery"></span></div>
+      <strong id="intent"></strong><p id="cause"></p>
+    </section>
+    <section><h3>Drives &amp; affect</h3><div id="signals"></div></section>
+    <section><h3>Goal priorities</h3><div id="goals"></div></section>
+    <section><h3>Anticipation</h3><div id="expectations"></div></section>
+    <section><h3>Private interests</h3><div id="interests"></div></section>
+    <section><h3>Reflection log</h3><div id="reflections"></div><small>Kernel events and scores stay out of the model prompt.</small></section>
+  </aside>
+</main>
+</body>
+</html>
