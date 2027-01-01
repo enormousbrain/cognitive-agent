@@ -31,6 +31,14 @@
       <label>Model <select id="model" disabled><option>Connecting…</option></select></label>
       <label><input type="checkbox" id="sound" disabled> <span id="engine">Voice</span></label>
     </div>
+    <div id="initiative-bar">
+      <div class="line">
+        <label><input id="initiative" type="checkbox" disabled> Initiative <span id="live-name"></span></label>
+        <button id="compare" aria-haspopup="dialog" disabled>Compare profiles</button>
+      </div>
+      <small id="initiative-status" role="status" hidden></small>
+      <label id="model-opt" hidden><input type="checkbox" id="generate"> Let this model propose one question per pause using the topic and permitted history. Model charges may apply.</label>
+    </div>
     <div class="identity">
       <canvas aria-hidden="true" width="580" height="400"></canvas>
       <h1>Talk to Lumen</h1><p id="status" role="status">Connecting…</p>
@@ -54,6 +62,10 @@
   <aside id="observer" aria-label="Cognitive observer">
     <div class="line"><h2>Cognitive observer</h2><span class="live" id="live">Starting</span></div>
     <div class="line time"><time id="clock">00:00:00</time><div><button id="minutes" disabled>+10 min</button> <button id="day" disabled>+1 day</button></div></div>
+    <section id="initiative-observation" hidden>
+      <div class="line"><h3>Initiative</h3><small id="decision-profile"></small></div>
+      <div class="decision" id="last-decision"></div>
+    </section>
     <section>
       <div class="line"><h3>Current intent</h3><span class="tag" id="delivery"></span></div>
       <strong id="intent"></strong><p id="cause"></p>
@@ -65,5 +77,41 @@
     <section><h3>Reflection log</h3><div id="reflections"></div><small>Kernel events and scores stay out of the model prompt.</small></section>
   </aside>
 </main>
+<dialog id="experiment" aria-labelledby="experiment-title">
+  <div class="line">
+    <h2 id="experiment-title">Compare initiative</h2>
+    <button id="close-experiment">Done</button>
+  </div>
+  <div class="experiments" role="group" aria-label="Experiment">
+    <button id="show-profiles" aria-pressed="true">Profiles</button>
+    <button id="show-feedback" aria-pressed="false">Feedback</button>
+  </div>
+  <p id="compare-intro"></p>
+  <div id="experiment-controls">
+    <select id="scenario" aria-label="Conversation for comparison">
+      <option value="robot">Robot example</option>
+      <option value="current">Last exchange</option>
+    </select>
+    <select id="next-profile" aria-label="Profile after feedback" hidden>
+      <option value="bold">Bold</option>
+      <option value="balanced">Balanced</option>
+      <option value="reserved">Reserved</option>
+    </select>
+    <label for="silence">Quiet pause <output id="seconds">12s</output></label>
+    <input type="range" id="silence" min="0" max="60" value="12">
+    <button id="defaults">Reset profiles</button>
+  </div>
+  <p id="sample-text"></p>
+  <div id="verdicts"></div>
+  <div id="lab-grid">
+    <div id="profiles"></div>
+    <section id="reactions" aria-label="How Lumen responds to feedback" hidden>
+      <div id="outcomes"></div>
+      <p id="second-pause"></p>
+    </section>
+  </div>
+  <small role="alert" id="compare-error"></small>
+  <small id="compare-note"></small>
+</dialog>
 </body>
 </html>

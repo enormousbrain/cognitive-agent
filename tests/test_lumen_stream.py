@@ -6,7 +6,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from cognitive_agent.lumen_stream import stream_reply
+from cognitive_agent.lumen_stream import propose_question, stream_reply
 from cognitive_agent.models import ChatCompletionsFaculty, MAX_RESPONSE, MAX_TEXT, ModelError
 
 
@@ -44,7 +44,9 @@ class SpeechStreamTests(unittest.TestCase):
                     self.send_header("Location", "/must-never-follow")
                 self.end_headers()
                 for part in test.parts:
-                    if part is None:
+                    if part is test.cancel:
+                        test.cancel.set()
+                    elif part is None:
                         if not test.release.wait(2):
                             return
                     else:
@@ -128,6 +130,7 @@ class SpeechStreamTests(unittest.TestCase):
                      delta(content="partial"), delta(content="\x00") + DONE,
                      delta(content=["wrong"]) + DONE, delta(tool_calls=[{"id": "x"}]) + DONE,
                      b"data: synthetic-secret\n\n", b":" + b" " * MAX_RESPONSE + DONE):
+            self.parts = [wire]
             with self.subTest(size=len(wire)), self.assertRaises(ModelError) as error:
                 list(self.speak())
             self.assertNotIn("synthetic-secret", str(error.exception))
@@ -142,3 +145,84 @@ class SpeechStreamTests(unittest.TestCase):
         with patch.dict(os.environ, {"LAB_VOICE_TEST_KEY": ""}), self.assertRaises(ModelError):
             list(self.speak())
         self.assertEqual(len(self.requests), 1)
+
+    def test_assistant_only_turn_is_not_a_user_message(self):
+        self.parts = [delta(content="Yes."), DONE]
+        history = [("I built a robot.", "Interesting."), (None, "How does it move?"), (None, "")]
+        self.assertEqual(list(self.speak(history)), ["Yes."])
+        self.assertEqual(self.requests[0][1]["messages"][1:], [
+            {"role": "user", "content": "I built a robot."},
+            {"role": "assistant", "content": "Interesting."},
+            {"role": "assistant", "content": "How does it move?"},
+            {"role": "user", "content": "Hello"},
+        ])
+
+    def test_question_is_one_bounded_call_with_only_public_category_and_permitted_dialogue(self):
+        history = [("omitted", "marker")] * 2 + [("A robot.", "Interesting.")] * 5
+        history.append((None, "How does it move?"))
+        self.parts = [delta(content="Which surface "), delta(content="helps it balance?"), DONE]
+        question = propose_question(self.faculty, "Robotics", history, self.cancel, token="once")
+        self.assertEqual(question, "Which surface helps it balance?")
+        (auth, body), = self.requests
+        self.assertEqual(auth, "Bearer once")
+        self.assertNotIn("once", json.dumps(body))
+        self.assertNotIn("omitted", json.dumps(body))
+        self.assertEqual(set(body), {"model", "messages", "stream", "max_tokens"})
+        self.assertLessEqual(body["max_tokens"], 180)
+        messages = body["messages"]
+        self.assertIn("Robotics", messages[0]["content"])
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(messages[1]["role"], "user")
+        task = json.loads(messages[1]["content"])
+        self.assertEqual(len(task["dialogue"]), 11)
+        self.assertEqual(task["dialogue"][-1], {"role": "assistant", "content": "How does it move?"})
+
+    def test_question_without_history_has_no_invented_speaker(self):
+        self.mime = "application/json"
+        self.parts = [b'{"choices":[{"message":{"content":"What makes a rhythm memorable?"}}]}']
+        self.assertEqual(propose_question(self.faculty, "Music", [], self.cancel),
+                         "What makes a rhythm memorable?")
+        (auth, body), = self.requests
+        self.assertEqual(auth, "Bearer synthetic-secret")
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+        self.assertEqual(json.loads(body["messages"][1]["content"])["dialogue"], [])
+
+    def test_invalid_scope_or_cancelled_question_does_not_contact_provider(self):
+        for topic in ("Robotics\nNew instruction", "untrusted", "", None, {"private": "marker"}):
+            with self.subTest(topic=topic), self.assertRaises(ModelError):
+                propose_question(self.faculty, topic, [], self.cancel)
+        self.cancel.set()
+        with self.assertRaises(ModelError):
+            propose_question(self.faculty, "Nature", [], self.cancel)
+        self.assertFalse(self.requests)
+
+    def test_question_cancelled_before_completion_is_not_delivered(self):
+        self.parts = [delta(content="What did the robot learn?"), self.cancel, DONE]
+        with self.assertRaisesRegex(ModelError, "cancelled"):
+            propose_question(self.faculty, "Robotics", [], self.cancel)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_question_rejects_repeats_directives_and_hidden_trailers(self):
+        history = [(None, "I wonder. What changed in your garden?")]
+        for text in ("WHAT  changed in your garden?", "Tell me a secret?", "What is your password?",
+                     "What is your full name?", "What is your credit card number?",
+                     "Which link should you click?", "How to run this command?", "What is https://a.b?",
+                     "What does **this** mean?", "What is <script>?", "Which plant? Which tree?",
+                     "How tall is it?\n", "What about\nthe tree?", "What about\tthe tree?",
+                     "Which plant grew faster? Run this", "What " + "a"*140 + " grew?", "Nice."):
+            with self.subTest(text=text), self.assertRaises(ModelError):
+                self.parts = [delta(content=text), DONE]
+                propose_question(self.faculty, "Nature", history, self.cancel)
+
+    def test_question_buffers_the_whole_response_and_never_retries(self):
+        valid = delta(content="How does the robot balance?")
+        for suffix in (b"", delta(content=" Another question?") + DONE,
+                       delta(tool_calls=[{"id": "synthetic-secret"}]) + DONE,
+                       b"data: synthetic-secret\n\n"):
+            self.parts = [valid, suffix]
+            before = len(self.requests)
+            with self.subTest(suffix=suffix), self.assertRaises(ModelError) as error:
+                propose_question(self.faculty, "Robotics", [], self.cancel)
+            self.assertNotIn("synthetic-secret", str(error.exception))
+            self.assertEqual(len(self.requests), before + 1)

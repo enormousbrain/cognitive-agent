@@ -326,6 +326,7 @@ class Handler(BaseHTTPRequestHandler):
         assets = {"/talk": ("lumen.html", "text/html"),
                   "/lumen.css": ("lumen.css", "text/css"),
                   "/lumen.js": ("lumen.js", "application/javascript"),
+                  "/initiative.mjs": ("initiative.mjs", "application/javascript"),
                   "/lumen-audio.mjs": ("lumen-audio.mjs", "application/javascript"),
                   "/study": ("study.html", "text/html"),
                   "/meeting.css": ("meeting.css", "text/css"),

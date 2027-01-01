@@ -147,3 +147,137 @@ aside small { margin:7px 0 14px; font-size:12px }
   #starters button,nav button { margin:3px }
   .top label>* { margin-left:6px }
 }
+
+/* The live switch stays separate from the silent, reversible comparison. */
+#initiative-bar { border-block:1px solid var(--line); padding:8px 0; margin-top:12px; color:#c5d3e2 }
+#initiative-bar label { font-size:14px }
+#initiative-bar input { vertical-align:-1px }
+#live-name { font-size:12px; margin-left:5px; color:var(--muted) }
+#initiative-bar.enabled #live-name, #initiative-status { color:var(--mint) }
+#initiative-status { margin:3px 0 0 4px; font-size:12px }
+#model-opt { display:block; margin:5px 4px; font-size:12px !important; line-height:1.4 }
+#compare { color:#c8bdff; background:#1c2234; border-color:#373951; padding:6px 10px }
+#compare:hover { background:#2c3450 }
+#experiment {
+  width:min(1000px,96vw); max-width:96vw; max-height:93vh; max-height:93dvh;
+  color:var(--ink); background:#101923; border:1px solid #354456; padding:24px;
+  border-radius:22px; box-shadow:0 24px 84px #0007; overflow:auto
+}
+#experiment::backdrop { background:#050b14ce; backdrop-filter:blur(5px) }
+#experiment h2 { font-size:24px; letter-spacing:-.8px }
+#close-experiment { background:var(--mint); color:#0b2230; font-weight:600; padding:8px 20px }
+#experiment>p { margin:4px 0 18px; color:var(--muted); font-size:14px }
+#experiment-controls { display:grid; align-items:center; grid-template-columns:auto auto 1fr auto; gap:16px; font-size:14px }
+#silence { min-width:0; width:100% }
+#seconds { display:inline-block; color:var(--mint); min-width:32px; font-variant-numeric:tabular-nums }
+#experiment #sample-text { margin:14px 0 20px; font-size:16px; color:var(--ink); max-height:72px; overflow:auto; overflow-wrap:anywhere }
+#profiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px }
+#profiles[aria-busy=true] .decision { opacity:.6 }
+.profile-card { background:#141f2c; border:1px solid #364353; border-radius:16px; padding:18px; min-width:0 }
+.profile-card.chosen { border-color:var(--mint); background:linear-gradient(160deg,#172c32,#141f2c 65%) }
+.profile-name { display:flex; align-items:center; font-size:18px; letter-spacing:-.4px; margin-bottom:10px }
+.profile-name input { margin:0 8px 0 0; width:16px; height:16px }
+.trait { display:block; color:#c3d2df; font-size:13px; margin:10px 0; --accent:var(--mint) }
+.trait:nth-of-type(3) { --accent:#f6b18f }
+.trait:nth-of-type(4) { --accent:#bea5ff }
+.trait .line span { color:var(--accent); font-variant-numeric:tabular-nums }
+.trait input { width:100%; margin:4px 0; display:block; accent-color:var(--accent); cursor:pointer }
+.profile-card .decision { border-top:1px solid #314052; margin-top:16px; padding-top:15px }
+.verdict { font-weight:600; font-size:14px; color:#bfd0dd }
+.verdict.speak { color:var(--mint) }
+.verdict.wait { color:#f6b18f }
+.verdict.reflect { color:#c4abff }
+.subject { font-size:12px; color:var(--muted) }
+.decision p { margin:6px 0 10px; color:#bacada; font-size:13px }
+.decision .question { color:#f1f6fa; font-size:14px }
+.decision small,#decision-profile { font-size:12px; color:var(--muted); margin:0 }
+.decision summary { padding:7px 0; color:#afc4da; font-size:12px; font-variant-numeric:tabular-nums }
+.decision details .line { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; text-transform:capitalize }
+#compare-error { color:#ffb899 }
+#initiative-observation h3 { margin:0 }
+#initiative-observation>.line { margin-bottom:12px }
+@media(max-width:780px) {
+  #profiles { grid-template-columns:1fr }
+  #experiment-controls { grid-template-columns:1fr 1fr; gap:10px }
+  #experiment-controls label { text-align:right }
+  #experiment { padding:16px }
+  #experiment h2 { font-size:20px }
+  .profile-card { padding:14px }
+  #experiment>.line { position:sticky; top:-16px; background:#101923; padding-block:10px; z-index:1 }
+  #scenario { min-width:0; width:100% }
+}
+@media(max-width:510px) {
+  #compare { font-size:12px; padding:6px 8px }
+  #initiative-bar label { font-size:13px }
+  #live-name { display:block; margin:0 0 0 23px }
+  #initiative-bar { margin-top:8px; padding-block:5px }
+  .room { height:clamp(615px,82dvh,750px) }
+  .started .room { height:clamp(510px,82dvh,750px) }
+  canvas { width:min(24vh,198px) }
+}
+@media(min-width:741px) and (max-height:830px) {
+  canvas { width:clamp(128px,25vh,220px) }
+  .identity { padding:3px 0 }
+  .room { padding-block:14px }
+}
+#experiment[open] {
+  position:fixed; inset:0; margin:auto;
+  top:50%; bottom:auto; transform:translateY(-50%);
+  max-height:92vh; max-height:92dvh
+}
+#experiment[open] .decision { min-height:158px }
+#experiment input[type=range] {
+  -webkit-appearance:none; appearance:none; height:20px; cursor:pointer; border-radius:4px;
+  background:linear-gradient(to right, var(--accent,var(--mint)) var(--position), #364757 var(--position)) center/100% 4px no-repeat;
+}
+#experiment input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent,var(--mint));
+  border:2px solid #17212e; box-shadow:0 0 0 1px var(--accent,var(--mint))
+}
+#experiment input[type=range]::-moz-range-thumb {
+  width:12px; height:12px; border-radius:50%; background:var(--accent,var(--mint)); border:2px solid #17212e
+}
+#verdicts { display:none }
+@media(max-width:780px) {
+  #verdicts { display:grid; grid-template-columns:repeat(3,1fr); margin-bottom:12px; text-align:center; background:#0c131c; border-radius:10px; padding:8px 0 }
+  #verdicts .verdict { font-size:13px }
+}
+
+/* Freeze the clock and the first question, then compare the next decision. */
+.experiments { display:inline-flex; padding:3px; background:#0b131d; border-radius:12px; margin:8px 0 }
+.experiments button { min-width:96px; padding:5px 12px; background:transparent; border-color:transparent }
+.experiments button[aria-pressed=true] { background:#243742; color:var(--mint) }
+#lab-grid[aria-busy=true] .decision,#lab-grid[aria-busy=true] #outcomes { opacity:.62 }
+.feedback #lab-grid { display:grid; grid-template-columns:minmax(224px,1fr) 2.2fr; gap:20px; margin-bottom:15px }
+.feedback #profiles { display:block; margin:0 }
+.feedback .profile-card:not(.chosen),.feedback .profile-name input,.feedback .profile-card .decision { display:none }
+.feedback .profile-name { cursor:default }
+.feedback #next-profile { min-width:128px }
+#experiment[open] .outcome .decision { min-height:0; padding:0 15px 12px }
+.outcome { background:#121e2a; border:1px solid #2c3d4a; border-radius:12px; margin-bottom:8px }
+.outcome[open] { border-color:#537988 }
+.outcome > summary {
+  display:grid; align-items:center; grid-template-columns:1fr 84px 78px; gap:8px; padding:10px 12px;
+  font-variant-numeric:tabular-nums
+}
+.outcome > summary::-webkit-details-marker { display:none }
+.response strong { margin:0; font-weight:600 }
+.response strong:before { content:'›'; display:inline-block; color:var(--muted); margin-right:8px }
+.outcome[open] .response strong:before { transform:rotate(90deg) }
+.response small { margin-left:13px }
+.change,.outcome-action { text-align:right }
+.outcome small { font-size:12px }
+.positive { color:var(--mint) }
+.negative { color:#f6b18f }
+#second-pause { color:var(--muted); font-size:13px; margin:10px 0 0 }
+@media(max-width:780px) {
+  .feedback #lab-grid { display:block }
+  .feedback #profiles { margin-bottom:12px }
+  .feedback .profile-name { display:none }
+  .feedback .trait { margin:3px 0 }
+  .feedback #next-profile { min-width:0 }
+  .outcome > summary { grid-template-columns:minmax(0,1fr) 56px 65px; padding:8px; gap:5px }
+  .response small { margin:0 }
+  .outcome small { font-size:11px }
+  .outcome > summary,.outcome .verdict { font-size:12px }
+}

@@ -121,7 +121,7 @@ async function nativeMic(env, browser, hooks) {
   listen();
 }
 
-export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
+export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onActivity, onStopCommand}, {
   env = globalThis, load = name => import(moduleURL(name))
 } = {}) {
   let api, physical, context, setup, player, preset, speed, browserVoice;
@@ -264,7 +264,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
     const controller = mic = new AbortController();
     const {signal} = controller;
     const browser = allowBrowser === true;
-    let began = 0, overlap = null, yielded = false;
+    let began = 0, overlap = null, yielded = false, nextMeterNotice = 0;
     function endInput() {
       began = 0;
       overlap = null;
@@ -297,7 +297,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
       const decision = api ? api.policy.decide({text, final, speaking: !!overlap, overlapMs})
         : !overlap ? 'answer' : /^(yes|yeah|okay|mm+h?m+|right|uh huh)$/.test(words) ? 'continue'
         : final || isStop || words.includes(' ') || /^(?:actually|no|sorry)$/.test(words) ? 'yield' : 'duck';
-      if (decision === 'continue') {
+      if (!isStop && decision === 'continue') {
         player?.duck(false);
         if (final) endInput();
         return;
@@ -310,7 +310,10 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
       }
       if (!final) { onDraft(text); return; }
       endInput();
-      if (!isStop) onTurn(text.trim());
+      // A final stop command also withdraws permission for future initiatives.
+      // An interim "stop" might become a longer sentence.
+      if (isStop) onStopCommand?.();
+      else onTurn(text.trim());
     }
     const hooks = {
       signal, onTranscript: hear, onError: fail, onStatus() {},
@@ -320,9 +323,19 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
         began = performance.now();
         overlap = speaking;
         yielded = false;
-        duck();
+        if (speaking) duck();
+        else onActivity?.();
       },
-      onLevel: level => { if (!signal.aborted && level > .025) duck(); }
+      onLevel: level => {
+        if (signal.aborted || !(level > .025)) return;
+        if (speaking) return duck();
+        // Only guard silence. Ignore the speaker tail and coalesce frequent
+        // meter readings, while still reporting sustained speech before ASR.
+        const now = performance.now();
+        if (now < echoUntil || now < nextMeterNotice) return;
+        nextMeterNotice = now + 250;
+        onActivity?.();
+      }
     };
     try {
       if (api) {
