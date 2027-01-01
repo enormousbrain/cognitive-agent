@@ -98,6 +98,14 @@ or social confidence to see who asks, waits or keeps a question private.
 Use **Feedback** to compare encouragement, a neutral reply, an interruption
 and a request for quiet. Enable **Initiative** to try one profile live.
 
+### How does Lumen change with different people?
+
+Open [Social development](http://127.0.0.1:8765/social) to compare 30 days
+with Mira, Rowan and Theo. Change their response patterns, inspect a day,
+then save the experience and try a live conversation with the same person.
+The [experiment guide](docs/social-development.md) explains the learning
+rule, storage choices and a reproducible change of heart.
+
 ### Follow an entity over a week
 
 Open [Longitudinal study](http://127.0.0.1:8765/study) in the running lab.
