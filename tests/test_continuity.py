@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from cognitive_agent.continuity import MAX_EVENTS, handle, scene, validate_journal
+from cognitive_agent.social import empty_memory, summary
 
 
 def journal(*events, **overrides):
@@ -122,6 +123,32 @@ class ContinuityTests(unittest.TestCase):
             self.assertIsNone(view["phone"]["question"])
             self.assertNotIn("candidate", view["inspection"])
             self.assertEqual(view["inspection"]["action"], "reflect")
+
+    def test_comparison_varies_only_return_day_and_never_delivers(self):
+        for profile, last_day in (("balanced", 3), ("reserved", 0), ("bold", 7)):
+            saved = journal(arrival(4), ["check", 1, 6], profile=profile)
+            original = deepcopy(saved)
+            view = scene(saved)
+            alternatives = view["inspection"]["alternatives"]
+            self.assertEqual([row["day"] for row in alternatives if row["ask"]], list(range(1, last_day + 1)))
+            self.assertEqual(len(alternatives), 7)
+            self.assertTrue(all(set(row) == {"day", "ask", "score"} for row in alternatives))
+            self.assertEqual(bool(view["phone"]["question"]), profile == "bold")
+            self.assertEqual(saved, original)
+        waiting = scene(journal(arrival(), ["check", 1, 6]))
+        self.assertNotIn("alternatives", waiting["inspection"])
+        self.assert_private(step(saved, ["revoke"]), "revoked")
+
+    def test_saved_relationship_can_change_the_return_without_granting_access(self):
+        memory = empty_memory()
+        memory["people"]["mira"] = [["encouraged"], ["encouraged"]]
+        prior = summary(memory)["mira"]["adjustment"]
+        event = ["check", 1, 13]
+        self.assertEqual(step(journal(arrival(5)), event)["phase"], "reflect")
+        personalized = step(journal(arrival(5), adjustment=prior), event)
+        self.assertEqual(personalized["phase"], "asked")
+        self.assertAlmostEqual(personalized["inspection"]["confidence"], .55 + prior)
+        self.assert_private(scene(journal(arrival(5, person="theo"), adjustment=prior)), "other")
 
     def test_strict_journal_and_event_shape(self):
         for malformed in (journal(version=True), journal(story="free text"), journal(extra=1),

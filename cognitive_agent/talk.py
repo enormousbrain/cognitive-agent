@@ -2,7 +2,7 @@
 import json
 import threading
 
-from . import social_api
+from . import continuity, social_api
 from .lumen import Lumen
 from .initiative import PRESETS, decide, requests_quiet, validate_traits
 from .lumen_stream import propose_question, stream_reply
@@ -213,6 +213,9 @@ def records(entity, faculty, data, cancelled, token=None):
 
 
 def respond(handler, data, faculties, token=None):
+    if isinstance(data, dict) and data.get("op") == "continuity":
+        handler.send_json(200, continuity.handle(data))
+        return
     if isinstance(data, dict) and data.get("op") == "social":
         handler.send_json(200, social_api.handle(data, restore))
         return

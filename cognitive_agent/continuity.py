@@ -113,6 +113,16 @@ def validate_journal(journal):
     return deepcopy(journal)
 
 
+def _compare_days(journal, style, pause):
+    """Independent first returns. No new journal events or dispatchable text."""
+    results = []
+    for day in range(1, DAYS + 1):
+        report = consider(journal["story"], day, journal["profile"], journal["adjustment"], pause, style)
+        decision = report["decision"]
+        results.append({"day": day, "ask": decision["action"] == "speak", "score": decision["score"]})
+    return results
+
+
 def scene(journal):
     """Return text only in authorized panels and never return a private candidate."""
     state = _replay(journal)
@@ -134,6 +144,8 @@ def scene(journal):
                           ("interest", "gap", "curiosity", "confidence", "goal", "entity_id", "name")}
             inspection.update({key: decision[key] for key in
                                ("score", "threshold", "reason", "delay", "terms", "retry", "action")})
+            if phase in ("asked", "reflect"):
+                inspection["alternatives"] = _compare_days(journal, state["style"], decision["delay"])
         if state["delivery"]:
             phone["question"] = state["delivery"]
             if state["answer"]:

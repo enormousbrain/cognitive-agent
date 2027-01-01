@@ -10,9 +10,10 @@ sys.path.insert(0, str(ROOT))
 from cognitive_agent.talk import MODULES, PHYSICAL
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+          "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-          "study", "study_probes", "meeting", "loan", "social", "social_api")
+          "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 
 def build(output):
@@ -36,7 +37,8 @@ def build(output):
     # The Organism runtime stays on its original host. No wildcard proxy.
     rewrites = [{"source": path, "destination": "/lumen.html"}
                 for path in ("/", "/cognitive-agent", "/talk")]
-    rewrites.append({"source": "/social", "destination": "/social.html"})
+    rewrites.extend({"source": "/" + page, "destination": "/" + page + ".html"}
+                    for page in ("social", "continuity"))
     assets = set(MODULES) | set(PHYSICAL) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
     rewrites.extend({"source": f"/organism/{name}",
                      "destination": f"https://organism-eight.vercel.app/{name}"}
