@@ -3,7 +3,7 @@
 const messages = {
   email: 'Enter a valid email address.',
   delivery: 'The email could not be sent. For a lab preview use your Supabase team email.',
-  code: 'Use the latest unopened sign-in link or code for this address. If it expired, request another email.',
+  code: 'Enter the latest numeric code for this address. If it expired, request a new code.',
   rate: 'Email rate limit reached. Please try again later.',
   auth: 'Your sign-in has changed or expired. Sign in again.',
   busy: 'Lumen is active elsewhere. End that session or wait 75 seconds after closing it.',
@@ -18,21 +18,6 @@ function failure(code) {
   return Object.assign(Error(messages[code] || messages.store), {code});
 }
 
-// Only the project's single-use email proof belongs in the verification
-// request. Never load the URL, follow a redirect or send the link itself.
-function emailProof(value, origin) {
-  let url;
-  try { url = new URL(value); } catch { throw failure('code'); }
-  const params = url.searchParams;
-  const proof = params.get('token');
-  if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password ||
-      url.pathname !== '/auth/v1/verify' || url.hash || params.getAll('type').length !== 1 ||
-      !['signup','magiclink','email'].includes(params.get('type')) ||
-      params.getAll('token').length !== 1 || !/^[A-Za-z0-9_-]{32,128}$/.test(proof))
-    throw failure('code');
-  return proof;
-}
-
 function deviceId() {
   // Some otherwise capable mobile browsers lack randomUUID.
   const data = crypto.getRandomValues(new Uint8Array(16));
@@ -44,7 +29,7 @@ function deviceId() {
 
 export function privateClient({onLost, request = fetch, makeId = deviceId,
   now = () => Date.now(), later = setTimeout, clear = clearTimeout}) {
-  let account, authOrigin, current, queue = Promise.resolve();
+  let account, current, queue = Promise.resolve();
   function sequence(work) {
     const next = queue.then(work);
     queue = next.catch(() => {});
@@ -133,14 +118,12 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
     session: () => sequence(async () => {
       const data = await send('session', {});
       account = data.account;
-      authOrigin = data.authOrigin;
       return data;
     }),
     requestCode: email => sequence(() => send('code', {email})),
     signIn: (email, code) => sequence(async () => {
-      const data = /^[0-9]{6,12}$/.test(code)
-        ? await send('verify', {email, code})
-        : await send('verifyLink', {email, tokenHash: emailProof(code, authOrigin)});
+      if (typeof code !== 'string' || !/^[0-9]{6,12}$/.test(code)) throw failure('code');
+      const data = await send('verify', {email, code});
       account = data.account;
       return data;
     }),

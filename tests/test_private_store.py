@@ -40,12 +40,25 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([req.full_url for req in reqs], [self.url + path for path in (
             "/auth/v1/otp", "/auth/v1/verify", "/auth/v1/user", "/rest/v1/rpc/lumen_session")])
         self.assertEqual([req.get_method() for req in reqs], ["POST", "POST", "GET", "POST"])
-        self.assertEqual(json.loads(reqs[1].data)["type"], "email")
+        self.assertEqual(json.loads(reqs[1].data), {
+            "email": "mira@example.invalid", "type": "email", "token": "12345678"})
         for i, req in enumerate(reqs):
             self.assertEqual(req.get_header("Apikey"), "test-publishable-key")
             self.assertEqual(req.get_header("Authorization"), None if i < 2 else "Bearer test-access-token")
             self.assertNotIn("test-refresh", str(req.headers))
         self.assertEqual(set(json.loads(reqs[3].data)), {"p_op", "p_device", "p_revision", "p_data"})
+
+    def test_wrong_confirmed_address_cannot_set_session_cookies(self):
+        self.responses({"access_token": "test-access-token", "refresh_token": "test-refresh-token",
+                        "expires_in": 3600},
+                       {"id": "other", "email": "other@example.invalid", "email_confirmed_at": "2026-01-01",
+                        "role": "authenticated", "is_anonymous": False})
+        with self.assertRaises(Fault) as error:
+            self.store.verify("mira@example.invalid", "012345")
+        self.assertEqual(error.exception.code, "code")
+        self.assertEqual(self.handler.private_cookies, [])
+        self.assertIsNone(self.store.access)
+        self.assertIsNone(self.store.refresh)
 
     def test_unconfirmed_and_anonymous_accounts_cannot_acquire_memory(self):
         for overrides in ({"is_anonymous": True}, {"email_confirmed_at": None}, {"role": "anon"}):

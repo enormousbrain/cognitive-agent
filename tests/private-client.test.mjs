@@ -40,30 +40,21 @@ function demo() {
     }};
 }
 
-test('only a proof for the configured project reaches email verification', async () => {
-  const origin = 'https://lab.example.invalid', proof = 'b'.repeat(56);
-  const email = 'mira@example.invalid', calls = [];
+test('send only numeric email codes, preserving leading zeroes and rejecting links locally', async () => {
+  const calls = [], email = 'mira@example.invalid';
   const client = privateClient({request:async (url, opts) => {
-    assert.equal(url, '/api/lumen');
-    const body = JSON.parse(opts.body);
-    calls.push(body);
-    return new Response(JSON.stringify(body.action === 'session'
-      ? {enabled:true, email:null, authOrigin:origin} : {account:'owner', email}));
+    calls.push(JSON.parse(opts.body));
+    return new Response(JSON.stringify({account:'owner', email}));
   }});
-  const link = origin + '/auth/v1/verify?token=' + proof + '&type=signup';
-  await client.session();
-  for (const bad of [link.replace('lab.', 'other.'), link.replace('https:', 'http:'),
-    link.replace('lab.', 'user@lab.'), link.replace('signup','recovery'), link + '&type=email',
-    link.replace('/verify','/other'), link + '#fragment', link + '&token=' + proof, '123']) {
+  for (const bad of ['https://example.invalid/auth/v1/verify?type=email&token=fixture',
+    'http://localhost:3000/#access_token=fixture', '12345', '0'.repeat(13), '12345a', 123456]) {
     await assert.rejects(client.signIn(email, bad), {code:'code'});
   }
-  assert.equal(calls.length,1);
-  for (const type of ['signup','magiclink','email']) {
-    await client.signIn(email, link.replace('signup', type) + '&redirect_to=https://other.invalid/');
-    assert.deepEqual(calls.at(-1), {op:'private',action:'verifyLink',email,tokenHash:proof});
+  assert.equal(calls.length, 0);
+  for (const code of ['012345','12345678','0'.repeat(12)]) {
+    await client.signIn(email,code);
+    assert.deepEqual(calls.at(-1), {op:'private',action:'verify',email,code});
   }
-  await client.signIn(email,'123456');
-  assert.deepEqual(calls.at(-1), {op:'private',action:'verify',email,code:'123456'});
 });
 
 test('one attachment serializes writes and never accepts browser-supplied identity or history', async () => {

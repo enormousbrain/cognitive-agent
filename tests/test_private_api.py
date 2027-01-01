@@ -38,12 +38,9 @@ class SyntheticHost:
             if path == "/auth/v1/otp":
                 return {}
             if path == "/auth/v1/verify":
-                if payload == {"type": "email", "token_hash": "f" * 56}:
-                    account = "mira@example.invalid"
-                elif payload.get("token") == "123456":
-                    account = payload["email"]
-                else:
+                if payload.get("type") != "email" or payload.get("token") != "123456":
                     raise private_store.Fault(400, "code")
+                account = payload["email"]
             elif path == "/auth/v1/token?grant_type=refresh_token":
                 account = self.tokens.pop(payload["refresh_token"])
             else:
@@ -167,8 +164,7 @@ class PrivateAPITests(unittest.TestCase):
         return phone
 
     def test_auth_is_separate_from_access_to_the_preview(self):
-        self.assertEqual(self.post("session"), {"enabled": True, "email": None,
-                                                "authOrigin": CONFIG["LUMEN_SUPABASE_URL"]})
+        self.assertEqual(self.post("session"), {"enabled": True, "email": None})
         self.post("attach", 401, device=str(uuid4()), account="other", allow=True)
         self.post("code", 403, email="user@example.invalid", origin="https://elsewhere.invalid")
         self.post("verify", 400, email="user@example.invalid", code="321098")
@@ -182,17 +178,15 @@ class PrivateAPITests(unittest.TestCase):
         self.post("attach", 401, **laptop, allow=True)
         self.assertFalse(self.host.rows)
 
-    def test_sign_in_link_binds_the_address_before_setting_cookies(self):
+    def test_sign_in_rejects_links_and_token_fragments_without_contacting_auth(self):
         email = "mira@example.invalid"
-        self.post("verifyLink", 400, email=email, tokenHash="https://other.invalid/link")
+        self.post("verifyLink", 400, email=email, tokenHash="f" * 56)
+        for code in ("https://example.invalid/auth/v1/verify?token=fixture",
+                     "http://localhost:3000/#access_token=fixture", 123456, "12345", "1" * 13):
+            self.post("verify", 400, email=email, code=code)
         self.assertFalse(self.host.requests)
-        self.post("verifyLink", 400, email="other@example.invalid", tokenHash="f" * 56)
         self.assertFalse(self.last_cookies)
         self.assertFalse(self.jar)
-        user = self.post("verifyLink", email=email.upper(), tokenHash="f" * 56)
-        self.assertEqual(user["email"], email)
-        self.assertEqual(len(self.jar), 2)
-        self.assertEqual(self.post("session")["account"], user["account"])
 
     def test_no_unconfigured_or_production_fallback(self):
         for override in ({"LUMEN_SUPABASE_URL": "https://other.invalid"},

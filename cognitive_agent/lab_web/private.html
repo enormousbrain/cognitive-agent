@@ -57,18 +57,18 @@
     </div>
     <form id="login" hidden>
       <h2>Sign in with email</h2>
-      <p>Use your Supabase team email on both devices. We’ll send a one-time link. <strong>Leave it unopened</strong> and paste it here.</p>
+      <p>Use the same Supabase team email on both devices. We’ll send a one-time code.</p>
       <label>Email address<input type="email" id="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="you@example.com"></label>
-      <button class="primary">Send sign-in email</button>
-      <button type="button" class="plain" id="existing">I already have the email</button>
+      <button class="primary">Send code</button>
+      <button type="button" class="plain" id="existing">I already have a code</button>
     </form>
     <form id="verify" hidden>
       <h2>Check your inbox</h2>
-      <p>Find the Supabase email for <span id="sent-to"></span>. Long-press or right-click the link and choose <strong>Copy Link</strong>. Opening it uses it up.</p>
-      <p>Paste it only here. If your email has a numeric code, enter that instead.</p>
-      <label>Sign-in link or code<input type="password" id="code" autocomplete="one-time-code" maxlength="2048" required></label>
+      <p>Enter the code from <strong>Your Lumen sign-in code</strong> sent to <span id="sent-to"></span>.</p>
+      <label>One-time code<input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label>
+      <p>Keep your code private. If you received a link, request a new code.</p>
       <button class="primary">Sign in</button>
-      <button type="button" class="plain" id="back">Use another address or resend</button>
+      <button type="button" class="plain" id="back">Change email or request a new code</button>
     </form>
     <div id="consent" hidden>
       <h2>Ready to talk in private?</h2>

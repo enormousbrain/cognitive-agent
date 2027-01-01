@@ -10,27 +10,38 @@ declare
     first_login jsonb := jsonb_build_object('sub', a, 'session_id', gen_random_uuid(),
         'email', a::text || '@example.invalid', 'role', 'authenticated', 'is_anonymous', false);
     next_login jsonb := first_login || jsonb_build_object('session_id', gen_random_uuid());
+    expired_login jsonb := first_login || jsonb_build_object('session_id', gen_random_uuid());
     other_user jsonb := next_login || jsonb_build_object('sub', b, 'email', b::text || '@example.invalid',
         'session_id', gen_random_uuid());
     fixture jsonb := '{"version":1,"subject":"wider wheels"}';
     reply jsonb;
     bad jsonb;
+    operation text;
 begin
     if has_function_privilege('anon', 'public.lumen_session(text,uuid,bigint,jsonb)', 'execute')
+       or has_function_privilege('anon', 'lumen_private.live_session()', 'execute')
+       or has_function_privilege('service_role', 'lumen_private.live_session()', 'execute')
        or has_schema_privilege('anon', 'lumen_private', 'usage') then
-        raise exception 'Unexpected guest access';
+        raise exception 'Unexpected session privileges';
     end if;
     insert into auth.users (id, email, email_confirmed_at, role, aud)
         values (a, first_login ->> 'email', now(), 'authenticated', 'authenticated'),
                (b, other_user ->> 'email', now(), 'authenticated', 'authenticated');
+    insert into auth.sessions (id, user_id, created_at, updated_at, not_after)
+        values ((first_login ->> 'session_id')::uuid, a, now(), now(), null),
+               ((next_login ->> 'session_id')::uuid, a, now(), now(), null),
+               ((other_user ->> 'session_id')::uuid, b, now(), now(), null),
+               ((expired_login ->> 'session_id')::uuid, a, now() - interval '1 hour', now(), now() - interval '1 second');
 
     set local role authenticated;
     foreach bad in array array[first_login - 'session_id', first_login - 'email',
+                               expired_login, first_login || jsonb_build_object('session_id', gen_random_uuid()),
+                               first_login || jsonb_build_object('session_id', other_user ->> 'session_id'),
                                first_login || '{"is_anonymous":true}'::jsonb] loop
         perform set_config('request.jwt.claims', bad::text, true);
         begin
             perform public.lumen_session('attach', laptop);
-            raise exception 'Incomplete credentials granted access';
+            raise exception 'Invalid credentials granted access';
         exception when insufficient_privilege then null;
         end;
     end loop;
@@ -92,6 +103,29 @@ begin
     reply := public.lumen_session('attach', laptop);
     if not (reply @> '{"status":"ok","revision":2,"data":null}') then
         raise exception 'Release or tombstone failed';
+    end if;
+
+    -- Replay the same JWT after sign-out while its memory and device lease remain.
+    perform public.lumen_session('save', laptop, 2, fixture);
+    reset role;
+    delete from auth.sessions where id = (first_login ->> 'session_id')::uuid and user_id = a;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', first_login::text, true);
+    foreach operation in array array['attach','attach_listening','read','save','forget','leave'] loop
+        begin
+            perform public.lumen_session(operation, laptop, 3, case when operation = 'save' then fixture end);
+            raise exception 'Signed-out JWT accepted for %', operation;
+        exception when insufficient_privilege then null;
+        end;
+    end loop;
+    if exists (select 1 from lumen_private.sessions where owner_id = a) then
+        raise exception 'Signed-out JWT read memory through RLS';
+    end if;
+    update lumen_private.sessions set memory = null where owner_id = a;
+    if found then raise exception 'Signed-out JWT updated memory through RLS'; end if;
+    perform set_config('request.jwt.claims', next_login::text, true);
+    if not exists (select 1 from lumen_private.sessions where owner_id = a and memory = fixture and revision = 3) then
+        raise exception 'Independent live login lost access to intact memory';
     end if;
     reset role;
 end;

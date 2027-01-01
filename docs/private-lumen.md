@@ -9,12 +9,11 @@ Neither imports anything into a private conversation.
 ## Try a real handoff
 
 1. On your laptop, open the protected preview. Choose **Private memory** and
-   request a sign-in email with your Supabase team address. Preview access
-   and the Lumen account are separate. Right-click or long-press the
-   confirmation link and choose **Copy Link**. Opening it consumes it.
-   Paste it only in the protected Lumen sign-in form and choose **Sign in**.
-   If the tab reloads, enter your address and select **I already have the
-   email**. Check the account and choose **Continue privately**.
+   select **Send code** with your Supabase team address. Preview access and
+   the Lumen account are separate. Enter the numeric code from the newest
+   email in the same tab and choose **Sign in**. If the tab reloads, enter
+   your address and select **I already have a code**. Check the account and
+   choose **Continue privately**.
 2. For natural conversation, select a live model. **Offline** uses local
    rules for replies. The preview still saves the conversation to Supabase.
    Enable **Share up to six recent exchanges** if the selected model should
@@ -43,6 +42,10 @@ return never generates a background message or switches the mic on.
 - Supabase Auth identifies the person. No voiceprint, device fingerprint,
   name or similarity score grants access. Lumen has a fixed identity. Each
   account gets its own conversation and relationship state.
+- The database checks the signed session ID and account against Auth on
+  each memory operation. A private helper does only this check. The
+  public function runs with the caller's privileges. Signing out blocks
+  further memory access even while an old access token is unexpired.
 - An authenticated attach grants one tab a 75-second lease bound to its
   Supabase session and a fresh device UUID. The active tab renews it every
   24 seconds. A second device waits for release or expiry. No automatic
@@ -96,14 +99,11 @@ and account retain the conversation across preview updates.
    [the bootstrap](../deploy/private_lumen.sql) once as project owner.
    Run [the rollback-only SQL checks](../tests/private_lumen.sql) on the
    isolated project. Check database advisors and grants.
-2. Default Supabase email templates work with the copy-link flow. The client
-   validates the project origin, path and email action, then sends just
-   the single-use proof and typed address for verification. It ignores
-   redirect destinations. The server checks the confirmed account against
-   the address before issuing either cookie. For easier mobile entry or
-   mail clients that rewrite or open links automatically, use the numeric
-   `{{ .Token }}` in both **Confirm signup** and **Magic Link** templates.
-   The same form accepts 6–12 digits.
+2. Set the Auth Site URL to your HTTPS Lumen entry point. In both **Confirm
+   sign up** and **Magic link or OTP**, replace the default link with the
+   numeric `{{ .Token }}` and use the subject **Your Lumen sign-in code**.
+   The sign-in form accepts 6–12 digits. It rejects links, and the server
+   checks the confirmed email before issuing cookies.
    See [passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless)
    and [SMTP limits](https://supabase.com/docs/guides/auth/auth-smtp).
    Use a project team address with Supabase's built-in sender. Configure

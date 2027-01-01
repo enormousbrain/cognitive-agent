@@ -32,7 +32,7 @@ header { background:var(--bg) }
   width:100%; display:block; margin-top:6px; background:#0b141e; color:var(--ink);
   font:inherit; font-size:16px; padding:12px; border-radius:10px; border:1px solid #35485e
 }
-#code { letter-spacing:3px }
+#code { letter-spacing:3px; font-variant-numeric:tabular-nums; margin-bottom:12px }
 .primary { background:var(--mint); color:#0d2622; font-weight:600; font-size:15px; border-color:transparent; padding:11px 15px }
 .primary:hover { background:#9deddc }
 .panel button { width:100%; margin-top:13px }

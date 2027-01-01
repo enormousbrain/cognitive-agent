@@ -127,8 +127,7 @@ class Store:
         if not _token(access) or not _token(refresh) or type(expires) is not int or expires <= 60:
             raise Fault(502, "auth")
         self.access, self.refresh = access, refresh
-        # A link authenticates its recipient independently of the address
-        # typed on this device. Bind them before issuing either cookie.
+        # Confirm the address before issuing either cookie.
         if expected_email is not None:
             user = self.user()
             if user["email"].lower() != expected_email:
@@ -139,13 +138,11 @@ class Store:
         if expected_email is not None:
             return user
 
-    def verify(self, email, code, *, link=False):
+    def verify(self, email, code):
         email = email_address(email)
-        pattern = r"[A-Za-z0-9_-]{32,128}" if link else r"[0-9]{6,12}"
-        if not isinstance(code, str) or not re.fullmatch(pattern, code):
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6,12}", code):
             raise Fault(400, "code")
-        fields = {"token_hash": code} if link else {"email": email, "token": code}
-        tokens = self._call("/auth/v1/verify", {"type": "email", **fields})
+        tokens = self._call("/auth/v1/verify", {"type": "email", "email": email, "token": code})
         return self._install(tokens, expected_email=email)
 
     def user(self):

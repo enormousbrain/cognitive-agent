@@ -647,6 +647,10 @@ async function boot() {
 }
 
 if (typeof document !== 'undefined') {
+  // Ignore legacy email redirects. Never consume or retain a token fragment.
+  if (/(?:^#|&)(?:access_token|refresh_token)=/.test(location.hash)) {
+    history.replaceState(null, '', location.pathname);
+  }
   $('retry').onclick = boot;
   boot();
 }

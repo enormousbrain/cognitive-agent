@@ -24,17 +24,34 @@ create table lumen_private.sessions (
 revoke all on lumen_private.sessions from public, anon, authenticated, service_role;
 grant select, insert, update on lumen_private.sessions to authenticated;
 alter table lumen_private.sessions enable row level security;
+
+-- Live session enforcement. A signed JWT can outlast its Auth session.
+-- Only this private predicate needs to read auth.sessions.
+create or replace function lumen_private.live_session() returns boolean
+language sql volatile security definer set search_path = ''
+as $$
+    select exists (
+        select 1 from auth.sessions s
+        where s.id = nullif(auth.jwt() ->> 'session_id', '')::uuid
+          and s.user_id = auth.uid()
+          and (s.not_after is null or s.not_after > clock_timestamp())
+    );
+$$;
+revoke all on function lumen_private.live_session() from public, anon, authenticated, service_role;
+grant execute on function lumen_private.live_session() to authenticated;
+
+drop policy if exists own_lumen on lumen_private.sessions;
 create policy own_lumen on lumen_private.sessions for all to authenticated
     using (owner_id = (select auth.uid())
            and (select auth.jwt() ->> 'is_anonymous') = 'false'
            and nullif(btrim((select auth.jwt() ->> 'email')), '') is not null
-           and (select auth.jwt() ->> 'session_id') is not null)
+           and (select lumen_private.live_session()))
     with check (owner_id = (select auth.uid())
            and (select auth.jwt() ->> 'is_anonymous') = 'false'
            and nullif(btrim((select auth.jwt() ->> 'email')), '') is not null
-           and (select auth.jwt() ->> 'session_id') is not null);
+           and (select lumen_private.live_session()));
 
-create function public.lumen_session(
+create or replace function public.lumen_session(
     p_op text, p_device uuid, p_revision bigint default null, p_data jsonb default null
 ) returns jsonb
 language plpgsql security invoker set search_path = ''
@@ -42,13 +59,13 @@ as $$
 declare
     uid uuid := auth.uid();
     claims jsonb := auth.jwt();
-    sid uuid := (claims ->> 'session_id')::uuid;
+    sid uuid := nullif(claims ->> 'session_id', '')::uuid;
     item lumen_private.sessions%rowtype;
     instant timestamptz;
     mine boolean;
 begin
     if uid is null or sid is null or claims ->> 'is_anonymous' is distinct from 'false'
-       or nullif(btrim(claims ->> 'email'), '') is null then
+       or nullif(btrim(claims ->> 'email'), '') is null or not lumen_private.live_session() then
         raise insufficient_privilege using message = 'Verified account required';
     end if;
     if p_device is null or p_op is null or p_op not in ('attach','attach_listening','read','save','forget','leave')
@@ -66,6 +83,10 @@ begin
             on conflict (owner_id) do nothing;
     end if;
     select * into item from lumen_private.sessions where owner_id = uid for update;
+    -- Sign-out or expiry can occur while waiting for the owner row.
+    if not lumen_private.live_session() then
+        raise insufficient_privilege using message = 'Verified account required';
+    end if;
     instant := clock_timestamp();
     mine := item.device_id is not distinct from p_device
             and item.session_id is not distinct from sid;
