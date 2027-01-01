@@ -1,4 +1,4 @@
-# Cognitive Lab v1
+# Cognitive Lab
 
 Run from the repository root with Python 3.11+:
 
@@ -37,13 +37,14 @@ tick. Pause, step +10s, or scrub any recorded journal position. Historical
 positions are read-only; "Branch here" truncates the future after explicit
 selection. The chart horizontal axis is event index (not elapsed time), and
 the clock shows the selected sample. Import/export version-1 JSON scenarios
-replays the journal rather than storing derived scores. Export is synthetic
-by construction: fixed IDs, topic, prediction and valid numeric/enumerated
-controls; no free-text inputs, private source, or production data.
+replays the journal rather than storing derived scores. The original experiment format uses fixed IDs, topic, prediction and valid
+numeric/enumerated controls. Conversation support (increment 3) redacts text
+and model identifiers from scenario exports while preserving approved
+synthetic transitions.
 
 ## Scope and verification
 
-First increment: one fixed synthetic profile, one claim, three goals and
+First increment (historical): one fixed synthetic profile, one claim, three goals and
 up to 600 commands per experiment. No persistence except explicit export,
 no model, no real action, no authorization service, no remote deployment.
 The host safety toggle is simulated, not a production permission grant.
@@ -71,14 +72,14 @@ scores and eligibility before/after, score-term deltas, runner-up and margin.
 The initial step has no preceding frame. A host gate may change selection
 without changing the reducer revision; the journal step disambiguates this.
 The inspector describes a **proposal**, not an executed action or an LLM's
-private reasoning. No language model is involved.
+private reasoning. No language model is involved in the arbitration itself.
 
 Records are regenerated from the selected journal prefix; no second
 persistent ledger or duplicated decision model is introduced. Existing
 version-1 exports remain compatible. Branching discards the old future as
 before, so save a scenario first if comparing alternatives.
 
-### Later, not implemented now
+### Later ideas recorded in increment 2
 
 - Explicit model adapter decision records: model/version, authorized context
   references (not indiscriminate raw prompts), candidate structured actions,
@@ -102,3 +103,11 @@ unverified/private code; revisit if the original artifact is recovered.
 Increment 2 verification: Python 3.12 unittest suite — 36 tests passed
 (four additional decision-inspection tests); JavaScript syntax check passed.
 Browser appearance and interactive behavior still require manual verification.
+
+## Conversation (increment 3)
+
+See [Conversational faculties](model-adapter.md) for local configuration,
+model swap experiments, the advisory output contract and current limitations.
+The deterministic decision inspector remains independent of the model; each
+model turn is recorded at the same clock and revision, while explicit
+approval consumes a separate journal step.

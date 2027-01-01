@@ -1,0 +1,12 @@
+[
+  {
+    "label": "Local model A",
+    "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+    "model": "replace-with-installed-model-id"
+  },
+  {
+    "label": "Local model B",
+    "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+    "model": "replace-with-second-installed-model-id"
+  }
+]

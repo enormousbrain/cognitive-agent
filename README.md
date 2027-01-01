@@ -79,3 +79,7 @@ Open http://127.0.0.1:8765. The local browser lab runs the actual Python
 reducer, with synthetic experiments, a controllable clock, live ranked
 proposals, affect and curiosity controls, evidence and expectation inspection,
 and a replayable event journal. See [Cognitive Lab](docs/cognitive-lab.md).
+
+The conversation panel includes an offline deterministic mock and supports
+operator-configured HTTP model faculties. To select real models without
+changing the cognitive engine, see [Conversational faculties](docs/model-adapter.md).

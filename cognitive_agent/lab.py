@@ -1,9 +1,13 @@
-"""Local, synthetic-only cognitive experiment runner (standard library)."""
+"""Local cognitive experiment runner with opt-in conversational faculties."""
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse
 import json
+import threading
+
+from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_field,
+                     validate_output, validate_proposal, MAX_HISTORY)
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
@@ -94,6 +98,7 @@ def evaluate(scenario):
     state = initial_state(PROFILE, 0, GOALS)
     gov = Governance(CAPABILITIES, False, True, True, True)
     timeline = []
+    conversation = []
     previous = None
     current = decision_frame(state, gov)
 
@@ -113,6 +118,39 @@ def evaluate(scenario):
         kind = command.get("kind")
         label = kind
         data = None
+        if kind == "approve":
+            fields(command, ("kind", "turn"))
+            turn = index(command["turn"], MAX_COMMANDS)
+            if turn != i - 1 or not conversation or conversation[-1]["step"] != i:
+                raise ValueError("approval must immediately follow its model turn")
+            if state["stopped"] or not gov.safety_clear:
+                raise ValueError("governance blocks approval")
+            command = conversation[-1]["proposal"]
+            if command is None:
+                raise ValueError("no proposal to approve")
+            kind = command["kind"]
+        elif kind in ("model_turn", "model_turn_redacted"):
+            if kind == "model_turn":
+                fields(command, ("kind", "model", "model_id", "message", "output"))
+                text_field(command["model"], 64)
+                text_field(command["model_id"], 200)
+                text_field(command["message"])
+                output = validate_output(command["output"], state["goals"])
+                item = {"step": i + 1, "model": command["model"], "model_id": command["model_id"], "message": command["message"],
+                        **output}
+            else:
+                fields(command, ("kind", "proposal"))
+                item = {"step": i + 1, "model": "redacted", "model_id": None, "message": None, "reply": None,
+                        "justification": None, "suggested_goal": None,
+                        "proposal": validate_proposal(command["proposal"])}
+            if state["stopped"] or not gov.safety_clear:
+                raise ValueError("governance blocks model turn")
+            if len(conversation) >= 40:
+                raise ValueError("conversation limit: 40 turns")
+            conversation.append(item)
+            previous, current = current, decision_frame(state, gov)
+            capture("Model turn (advisory)")
+            continue
         if kind == "tick":
             fields(command, ("kind", "seconds"))
             state = advance(PROFILE, state, state["time"] + index(command["seconds"], 3600))
@@ -182,17 +220,63 @@ def evaluate(scenario):
             state = observe(PROFILE, state, {"id": f"event-{i}", "entity_id": PROFILE.entity_id,
                                             "at": state["time"], "kind": kind, "data": data})
         previous, current = current, decision_frame(state, gov)
-        capture(label)
+        capture("Approved " + label if commands[i]["kind"] == "approve" else label)
 
     rows = current["rank"]
     return {"state": state, "rank": rows, "selected": timeline[-1]["selected"],
             "belief": belief_metrics(state["beliefs"].get("synthetic-claim", {"groups": {}})),
             "anticipation": anticipation(state), "timeline": timeline,
             "safety_clear": gov.safety_clear, "profile": asdict(PROFILE),
-            "decision": decision_record(previous, current, commands[-1] if commands else None, len(commands))}
+            "decision": decision_record(previous, current, commands[-1] if commands else None, len(commands)),
+            "conversation": conversation,
+            "redacted_scenario": {"version": 1, "commands": [
+                {"kind": "model_turn_redacted", "proposal": c["output"]["proposal"]}
+                if c["kind"] == "model_turn" else c for c in commands]}}
+
+
+def converse(scenario, message, model, faculties):
+    """One explicit faculty call; journal validated output, never execute it."""
+    text_field(message)
+    text_field(model, 64)
+    if model not in faculties:
+        raise ValueError("unknown configured model")
+    result = evaluate(scenario)
+    if result["state"]["stopped"] or not result["safety_clear"]:
+        raise ValueError("governance blocks conversation")
+    if len(scenario["commands"]) >= MAX_COMMANDS or len(result["conversation"]) >= 40:
+        raise ValueError("scenario or conversation limit reached")
+    frame = result["decision"]["current"]
+    context = {"profile": result["profile"], "time": frame["time"], "revision": frame["revision"],
+               "signals": frame["signals"], "belief": frame["belief"],
+               "expectations": frame["expectations"], "anticipation": frame["anticipation"],
+               "selected": frame["selected"], "rank": frame["rank"]}
+    history = tuple({"user": t["message"], "assistant": t["reply"]}
+                    for t in result["conversation"] if t["message"] is not None)[-MAX_HISTORY:]
+    try:
+        output = validate_output(faculties[model].respond(ModelInput(context, history, message)),
+                                 result["state"]["goals"])
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise ModelError("Model output did not match the advisory contract") from None
+    command = {"kind": "model_turn", "model": model, "model_id": getattr(faculties[model], "model", model),
+               "message": message, "output": output}
+    journal = {"version": 1, "commands": [*scenario["commands"], command]}
+    if len(json.dumps(journal, ensure_ascii=False).encode()) > MAX_BYTES - 8192:
+        raise ValueError("scenario exceeds size limit; export and reset")
+    return {"command": command, "result": evaluate(journal)}
+
 
 
 class Handler(BaseHTTPRequestHandler):
+    faculties = {"mock": MockFaculty()}
+    model_lock = threading.Lock()
+
+    def valid_host(self):
+        port = self.server.server_port
+        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def send_json(self, status, value):
+        self.send_content(status, json.dumps(value, allow_nan=False).encode(), "application/json")
+
     def send_content(self, status, payload, mime):
         self.send_response(status)
         self.send_header("Content-Type", mime)
@@ -204,6 +288,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
+        if not self.valid_host():
+            self.send_error(403)
+            return
+        if self.path == "/api/models":
+            self.send_json(200, {"models": [{"label": k, "model_id": getattr(v, "model", k), "remote": k != "mock"} for k, v in self.faculties.items()]})
+            return
         assets = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                   "/app.js": ("app.js", "application/javascript")}
         if self.path not in assets:
@@ -213,7 +303,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_content(200, (WEB / filename).read_bytes(), mime + "; charset=utf-8")
 
     def do_POST(self):
-        if self.path != "/api/evaluate":
+        if not self.valid_host():
+            self.send_error(403)
+            return
+        if self.path not in ("/api/evaluate", "/api/converse"):
             self.send_error(404)
             return
         # No cross-origin requests; reject browser requests initiated from other origins.
@@ -224,8 +317,20 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= MAX_BYTES or self.headers.get_content_type() != "application/json":
                 raise ValueError("invalid JSON body or size")
-            result = evaluate(json.loads(self.rfile.read(size)))
-            self.send_content(200, json.dumps(result, allow_nan=False).encode(), "application/json")
+            payload = json.loads(self.rfile.read(size))
+            if self.path == "/api/evaluate":
+                self.send_json(200, evaluate(payload))
+            else:
+                fields(payload, ("scenario", "message", "model"))
+                if not self.model_lock.acquire(blocking=False):
+                    self.send_json(429, {"error": "A model request is already running"})
+                    return
+                try:
+                    self.send_json(200, converse(payload["scenario"], payload["message"], payload["model"], self.faculties))
+                finally:
+                    self.model_lock.release()
+        except ModelError as error:
+            self.send_json(502, {"error": str(error)})
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as error:
             self.send_content(400, json.dumps({"error": str(error)}).encode(), "application/json")
 
@@ -233,8 +338,16 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--model-config", help="Local JSON model configuration; defaults to offline mock only")
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    try:
+        faculties = load_faculties(args.model_config)
+    except (OSError, ValueError, TypeError) as error:
+        parser.error(str(error))
+    class ConfiguredHandler(Handler):
+        pass
+    ConfiguredHandler.faculties = faculties
+    with ThreadingHTTPServer(("127.0.0.1", args.port), ConfiguredHandler) as server:
         print(f"Cognitive Lab: http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
