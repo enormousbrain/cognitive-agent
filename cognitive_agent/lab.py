@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse
 import json
+import sqlite3
 import threading
 
 from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_field,
@@ -11,6 +12,9 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
+from . import study_api
+from .store import Conflict
+from .study_store import StudyStore
 
 MAX_COMMANDS = 600
 MAX_BYTES = 256_000
@@ -269,6 +273,11 @@ def converse(scenario, message, model, faculties):
 class Handler(BaseHTTPRequestHandler):
     faculties = {"mock": MockFaculty()}
     model_lock = threading.Lock()
+    study_path = Path.home() / ".cognitive-agent" / "study.sqlite3"
+
+    def study_store(self):
+        self.study_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return StudyStore(self.study_path)
 
     def valid_host(self):
         port = self.server.server_port
@@ -294,7 +303,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/models":
             self.send_json(200, {"models": [{"label": k, "model_id": getattr(v, "model", k), "remote": k != "mock"} for k, v in self.faculties.items()]})
             return
-        assets = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+        if self.path == "/api/study":
+            try:
+                self.send_json(200, study_api.catalog(self.study_store()))
+            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+                self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
+            return
+        assets = {"/study": ("study.html", "text/html"),
+                  "/study.css": ("study.css", "text/css"),
+                  "/study.js": ("study.js", "application/javascript"),
+                  "/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                   "/app.js": ("app.js", "application/javascript")}
         if self.path not in assets:
             self.send_error(404)
@@ -306,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
-        if self.path not in ("/api/evaluate", "/api/converse"):
+        if self.path not in ("/api/evaluate", "/api/converse", "/api/study"):
             self.send_error(404)
             return
         # No cross-origin requests; reject browser requests initiated from other origins.
@@ -318,7 +336,14 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BYTES or self.headers.get_content_type() != "application/json":
                 raise ValueError("invalid JSON body or size")
             payload = json.loads(self.rfile.read(size))
-            if self.path == "/api/evaluate":
+            if self.path == "/api/study":
+                try:
+                    result = study_api.handle(payload, self.study_store())
+                except (OSError, sqlite3.Error):
+                    self.send_json(503, {"error": "Local storage unavailable. Check the --study-db path."})
+                    return
+                self.send_json(200, result)
+            elif self.path == "/api/evaluate":
                 self.send_json(200, evaluate(payload))
             else:
                 fields(payload, ("scenario", "message", "model"))
@@ -329,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200, converse(payload["scenario"], payload["message"], payload["model"], self.faculties))
                 finally:
                     self.model_lock.release()
+        except Conflict as error:
+            self.send_json(409, {"error": str(error)})
         except ModelError as error:
             self.send_json(502, {"error": str(error)})
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as error:
@@ -339,6 +366,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--model-config", help="Local JSON model configuration; defaults to offline mock only")
+    parser.add_argument("--study-db", type=Path, default=Handler.study_path,
+                        help="SQLite file for local longitudinal checkpoints")
     args = parser.parse_args()
     try:
         faculties = load_faculties(args.model_config)
@@ -347,6 +376,7 @@ def main():
     class ConfiguredHandler(Handler):
         pass
     ConfiguredHandler.faculties = faculties
+    ConfiguredHandler.study_path = args.study_db
     with ThreadingHTTPServer(("127.0.0.1", args.port), ConfiguredHandler) as server:
         print(f"Cognitive Lab: http://127.0.0.1:{server.server_port}", flush=True)
         try:

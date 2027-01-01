@@ -83,3 +83,14 @@ and a replayable event journal. See [Cognitive Lab](docs/cognitive-lab.md).
 The conversation panel includes an offline deterministic mock and supports
 operator-configured HTTP model faculties. To select real models without
 changing the cognitive engine, see [Conversational faculties](docs/model-adapter.md).
+
+### Follow an entity over a week
+
+Open [Longitudinal study](http://127.0.0.1:8765/study) in the running lab.
+See when Lumen forms a private goal, changes its mind, and recalls a promise
+after a restart and a voice change. Branch from a milestone to change the
+experience. Every run includes a comparison with reflection disabled.
+
+The [experiment guide](docs/longitudinal-study.md) covers the design, a
+reproducible week, local checkpoints and privacy limits. This experiment
+uses synthetic inputs and offline faculties exclusively.

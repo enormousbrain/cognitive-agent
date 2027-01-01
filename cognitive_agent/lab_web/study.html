@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Longitudinal study · Cognitive Lab</title>
+  <link rel="stylesheet" href="/study.css">
+  <script defer src="/study.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap banner">
+      <div><a href="/" class="brand">Cognitive Lab</a> <span class="slash">/</span> Longitudinal study</div>
+      <div class="actions">
+        <button id="export" title="Save the entire synthetic journal. Anyone with the file can reconstruct private activity.">Export inputs</button>
+        <button id="import">Import</button><input id="file" type="file" accept=".json,application/json" hidden>
+        <button id="storage">Checkpoints</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="slots" class="panel" hidden>
+      <h2>Local checkpoints</h2>
+      <p>Save the displayed step, including private study records, on this computer. Restoring replaces the current run. Exported input files can reproduce the private activity.</p>
+      <div id="slot-list"></div>
+    </div>
+    <div class="heading">
+      <div><h1 id="title">Lumen’s week</h1><p id="description">Seven simulated days with a synthetic entity</p></div>
+      <form id="setup" class="actions" aria-label="Settings for a new run">
+        <label>New run preset
+          <select id="preset"><option value="sky">Astronomy first</option><option value="rhythm">Rhythm first</option><option value="garden">Botany first</option><option value="blank">Blank study</option></select>
+        </label>
+        <label>Temperament
+          <select id="temperament"><option value="reserved">Reserved</option><option value="balanced" selected>Balanced</option><option value="exploratory">Exploratory</option></select>
+        </label>
+        <label>Reflection
+          <select id="reflection"><option value="on">On</option><option value="off">Off</option></select>
+        </label>
+        <button type="submit" class="primary">New run</button>
+      </form>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <section class="panel overview" aria-label="Run timeline">
+      <div class="controls">
+        <div><strong id="time">Loading…</strong><span id="position"></span></div>
+        <div class="actions">
+          <button id="back" aria-label="Previous step">Back</button>
+          <button id="play">Play</button>
+          <button id="next" aria-label="Next step">Next</button>
+          <button id="end">End</button>
+          <button id="branch">Branch here</button>
+        </div>
+      </div>
+      <input type="range" min="0" max="1" value="0" id="scrub" aria-label="Journal step">
+      <div id="moment"></div>
+      <nav id="moments" class="actions" aria-label="Jump to a milestone"></nav>
+      <div class="split">
+        <div>
+          <div class="topline"><h2>Interests over time</h2><span class="muted">Simulated days</span></div>
+          <canvas id="chart" aria-label="Topic interests over simulated time. Use the event slider to inspect values."></canvas>
+          <div id="legend" class="actions"></div>
+        </div>
+        <div class="compare">
+          <div class="eyebrow">Highest ranked goal</div>
+          <div id="winner"></div><div id="compare"></div>
+          <p id="stats"></p>
+          <div id="gates"></div>
+        </div>
+      </div>
+    </section>
+    <div class="pair">
+      <section class="panel">
+        <div class="topline"><h2>Interests &amp; questions</h2><span id="episodes" class="muted"></span></div>
+        <div id="topics"></div>
+      </section>
+      <section class="panel">
+        <div class="topline"><h2>Private activity</h2><span class="muted">Observer view</span></div>
+        <p>These records stay in the local lab. The conversation faculty sees an interest label only if you share it.</p>
+        <div id="activity" class="scroll"></div>
+      </section>
+    </div>
+    <section class="panel">
+      <div class="topline"><h2>Experiment controls</h2><button id="stop">Stop activity</button></div>
+      <p id="editing"></p>
+      <div class="actions" id="experiments">
+        <label>Topic<select id="topic"></select></label>
+        <label>Experience<select id="signal"><option value="notice">New observation</option><option value="support">Independent support</option><option value="challenge">Contradiction</option><option value="repeat">Repeat source</option></select></label>
+        <button id="observe" class="primary">Record</button>
+        <button id="share" title="Make one open interest label available for future answers">Share label</button><button id="withdraw">Withdraw</button>
+      </div>
+      <div class="actions times">
+        <span class="muted">Let time pass</span>
+        <button data-hour="1">+1 hour</button><button data-hour="12">+12 hours</button>
+        <button data-hour="24">+1 day</button><button data-hour="168">+7 days</button>
+      </div>
+    </section>
+    <div class="pair">
+      <section class="panel">
+        <div class="topline"><h2>Continuity checks</h2><span class="muted" id="checks"></span></div>
+        <p id="voice"></p>
+        <div id="probes" class="scroll"></div>
+        <div class="actions times">
+          <label>Question<select id="question"><option value="identity">Name</option><option value="promise">Scheduled visit</option><option value="focus">Shared interest</option><option value="greeting">Greeting</option></select></label>
+          <button id="ask">Ask</button><button id="swap">Swap faculty</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Commitment &amp; anticipation</h2><div id="visit"></div>
+        <div class="actions times">
+          <button id="book">Schedule visit in 48h</button>
+          <button data-outcome="fulfilled">Confirm visit</button><button data-outcome="contradicted">Verified absence</button><button data-outcome="cancelled">Cancel visit</button>
+        </div>
+        <h2 class="times">Drives &amp; affect</h2><div id="signals"></div>
+      </section>
+    </div>
+    <div class="pair">
+      <section class="panel"><h2>Goal scores</h2><p>Expand a goal to see how the kernel ranked it.</p><div id="scores"></div></section>
+      <section class="panel"><h2>Input journal</h2><div id="events" class="scroll"></div></section>
+    </div>
+    <footer>Local simulation · Synthetic inputs · Offline test faculties · No autonomous external actions</footer>
+  </main>
+</body>
+</html>

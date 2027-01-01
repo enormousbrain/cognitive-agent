@@ -12,6 +12,14 @@ reference core's `initial_state`, `observe`, `advance`, `rank`,
 `anticipation` and `belief_metrics`. JavaScript never calculates cognitive
 state or goal scores. No action is dispatched.
 
+## Longitudinal study
+
+Choose **Longitudinal study** in the header to open a separate lab tab at
+[/study](http://127.0.0.1:8765/study). Explore private goals, evidence,
+quiet periods and commitment recall across days. This study has its own
+input format, two local SQLite checkpoints and offline conversation probes.
+See [Private mental life and the longitudinal experiment](longitudinal-study.md).
+
 ## Experiments
 
 - **Novel discovery**: load the preset, watch investigation overtake routine;
