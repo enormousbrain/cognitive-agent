@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cognitive_agent.talk import MODULES, PHYSICAL
 
-PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs")
-PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "talk",
+PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs")
+PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "talk",
           "study", "study_probes", "meeting", "loan")
 
 

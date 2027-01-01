@@ -1,3 +1,4 @@
+import {createExperiment} from '/initiative.mjs';
 import {createAudio} from '/lumen-audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -91,6 +92,9 @@ function controls() {
   $('day').disabled = !!active || now() > 518400;
   $('clock').textContent = timestamp(now());
   $('reset').disabled = false;
+  $('compare').disabled = !!active;
+  $('initiative').disabled = full;
+  if (full) experiment.suspend();
   const remote = config.models.find(m => m.label === $('model').value)?.remote;
   $('privacy').textContent = 'Synthetic examples only. ' +
     (config.hosted ? 'This tab sends its session to the preview. ' : 'Session replay runs locally. ') +
@@ -127,7 +131,15 @@ function finish(turn, cut) {
   const reply = turn.reply.trim();
   turn.node.textContent = reply;
   if (cut) turn.node.append(field('small', 'Interrupted'));
-  if (turn.accepted) turns.push({at: turn.at, message: turn.message, done: now(), reply, cut});
+  if (turn.accepted) {
+    const input = turn.initiative || {message: turn.message};
+    turns.push({...input, at: turn.at, done: now(), reply, cut});
+  }
+  if (turn.initiative && cut) experiment.status('Follow-up interrupted');
+  if (turn.accepted && !turn.initiative && !cut) {
+    $('initiative-observation').hidden = true;
+    experiment.arm();
+  }
   if (turns.length >= config.limit) audio.stopMic();
   controls();
   refresh();
@@ -142,10 +154,27 @@ function interrupt() {
   finish(turn, true);
 }
 
+const experiment = createExperiment({
+  post, getTurns: () => turns, time: now,
+  allowed: () => config && !active && !asking && !document.hidden && document.hasFocus()
+    && $('options').hidden && !$('message').value && !$('draft').textContent
+    && turns.length > 0 && turns.length < config.limit && now() < 604800,
+  deliver: initiate,
+  interrupt: () => { if (active?.initiative) interrupt(); },
+  stopMic: () => audio.stopMic()
+});
+
 const audio = createAudio({
-  onDraft: text => { $('draft').textContent = text; },
+  onActivity: () => {
+    experiment.activity();
+    if (active?.initiative && active.status !== 'Speaking') interrupt();
+  },
+  onDraft: text => {
+    if (text) experiment.activity();
+    $('draft').textContent = text;
+  },
   onTurn: text => send(text),
-  onInterrupt: interrupt,
+  onInterrupt: () => { experiment.suspend(); interrupt(); },
   onError: warn,
   onMic: on => { listening = on; asking = false; controls(); }
 });
@@ -243,9 +272,30 @@ async function* frames(response) {
   }
 }
 
+async function initiate(data) {
+  ++ticket;
+  const {decision, at, traits, quiet} = data;
+  observe(data.view);
+  const turn = active = {
+    at, initiative: {initiative: decision.topic, traits, quiet}, accepted: true,
+    controller: new AbortController(), delivery: data.view.delivery === 'cautious' ? 'cautious' : 'curious',
+    reply: '', received: decision.question, pending: decision.question, playing: Promise.resolve(),
+    node: bubble('Lumen · Initiative', '…'), status: 'Preparing voice…'
+  };
+  controls();
+  const voice = await prepareVoice();
+  if (active !== turn) return;
+  if (voice) {
+    queue(turn, true);
+    await turn.playing;
+  } else display(turn, turn.received);
+  if (active === turn) finish(turn, !turn.reply.trim());
+}
+
 async function send(input) {
   const message = input.trim();
   if (!message || !config) return;
+  experiment.suspend();
   interrupt();
   if (turns.length >= config.limit) return;
   if (message.length > 1600) { warn('Please use a shorter message.'); return; }
@@ -291,6 +341,7 @@ async function send(input) {
 }
 
 $('settings').onclick = () => {
+  experiment.suspend();
   $('options').hidden = !$('options').hidden;
   $('settings').setAttribute('aria-expanded', String(!$('options').hidden));
 };
@@ -304,8 +355,13 @@ $('inspect').onclick = () => {
   }
 };
 $('speed').oninput = () => { $('rate').textContent = Number($('speed').value).toFixed(2) + '×'; };
-$('history').onchange = $('model').onchange = controls;
+$('history').onchange = $('model').onchange = () => { experiment.modelChanged(); controls(); };
+$('message').oninput = () => {
+  experiment.suspend();
+  if (active?.initiative) interrupt();
+};
 $('mic').onclick = () => {
+  experiment.suspend();
   if (listening || asking) { audio.stopMic(); return; }
   warn('');
   asking = true;
@@ -314,7 +370,9 @@ $('mic').onclick = () => {
   audio.startMic($('service').checked);
 };
 $('cut').onclick = interrupt;
-document.addEventListener('keydown', event => { if (event.key === 'Escape') interrupt(); });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { experiment.suspend(); interrupt(); }
+});
 $('minutes').onclick = () => refresh(600);
 $('day').onclick = () => refresh(86400);
 $('sound').onchange = () => { warn(''); prepareVoice(); };
@@ -326,6 +384,7 @@ document.querySelector('form').onsubmit = event => {
 };
 for (const node of $('starters').children) node.onclick = () => send(node.textContent);
 function reset() {
+  experiment.reset();
   audio.close();
   ++voiceRequest;
   if (active) {
@@ -348,9 +407,14 @@ function reset() {
   controls();
 }
 $('reset').onclick = reset;
-window.addEventListener('pagehide', () => { if (config) reset(); });
+window.addEventListener('pagehide', () => { if (defaultVoice) reset(); });
+function leave() {
+  experiment.suspend();
+  if (active?.initiative) interrupt();
+}
+window.addEventListener('blur', leave);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) audio.stopMic();
+  if (document.hidden) { leave(); audio.stopMic(); }
   else if (turns.length) refresh();
 });
 
@@ -413,6 +477,7 @@ async function boot() {
   defaultVoice = device.engine + ' voice';
   $('engine').textContent = defaultVoice;
   $('sound').checked = organism;
+  experiment.init(config.profiles);
   $('history').disabled = false;
   epoch = performance.now();
   observe(config.view);

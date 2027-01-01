@@ -121,7 +121,7 @@ async function nativeMic(env, browser, hooks) {
   listen();
 }
 
-export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
+export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onActivity}, {
   env = globalThis, load = name => import(moduleURL(name))
 } = {}) {
   let api, physical, context, setup, player, preset, speed, browserVoice;
@@ -264,7 +264,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
     const controller = mic = new AbortController();
     const {signal} = controller;
     const browser = allowBrowser === true;
-    let began = 0, overlap = null, yielded = false;
+    let began = 0, overlap = null, yielded = false, nextMeterNotice = 0;
     function endInput() {
       began = 0;
       overlap = null;
@@ -320,9 +320,19 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic}, {
         began = performance.now();
         overlap = speaking;
         yielded = false;
-        duck();
+        if (speaking) duck();
+        else onActivity?.();
       },
-      onLevel: level => { if (!signal.aborted && level > .025) duck(); }
+      onLevel: level => {
+        if (signal.aborted || !(level > .025)) return;
+        if (speaking) return duck();
+        // Only guard silence. Ignore the speaker tail and coalesce frequent
+        // meter readings, while still reporting sustained speech before ASR.
+        const now = performance.now();
+        if (now < echoUntil || now < nextMeterNotice) return;
+        nextMeterNotice = now + 250;
+        onActivity?.();
+      }
     };
     try {
       if (api) {

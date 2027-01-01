@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createAudio} from '../cognitive_agent/lab_web/lumen-audio.mjs';
 
 function fixture(load) {
-  const log = {mic: [], draft: [], errors: [], turns: [], interrupts: 0, progress: [], nodes: []};
+  const log = {mic: [], draft: [], errors: [], turns: [], interrupts: 0, activity: 0, progress: [], nodes: []};
   class Recognition {
     constructor() { log.reader = this; }
     start() { this.onstart(); }
@@ -45,6 +45,7 @@ function fixture(load) {
     onDraft: text => log.draft.push(text),
     onTurn: text => log.turns.push(text),
     onMic: active => log.mic.push(active),
+    onActivity: () => log.activity++,
     onInterrupt: () => log.interrupts++,
     onError: text => log.errors.push(text)
   }, {env, load});
@@ -158,11 +159,63 @@ test('a delayed backchannel belongs to the phrase it overlapped, not the next tu
   log.speech.onend();
   await saying;
   log.reader.emit(['yeah', true]); // ASR result arrives between phrases.
+  assert.equal(log.activity, 0);
   assert.deepEqual(log.turns, []);
   assert.equal(log.interrupts, 0);
   log.reader.emit(['yeah', true], ['yeah', true]); // A new answer after playback.
   assert.deepEqual(log.turns, ['yeah']);
   audio.close();
+});
+
+test('native speech onset signals activity before any words, without forcing an interruption', async () => {
+  const {audio, log} = fixture();
+  await audio.startMic(true);
+  const onset = log.reader.onspeechstart;
+  onset();
+  assert.equal(log.activity, 1);
+  assert.equal(log.interrupts, 0);
+  assert.deepEqual(log.turns, []);
+  assert.deepEqual(log.draft, []);
+  audio.stopMic();
+  onset();
+  assert.equal(log.activity, 1);
+});
+
+test('Organism flags significant mic activity during setup and leaves playback to duplex policy', async () => {
+  let hooks;
+  const {audio, log, speak} = fixture(async name => ({
+    'conversation-mic': {startMic: options => { hooks = options; }},
+    'conversation-voice': {
+      conversationVoice: () => ({
+        play: () => ({words: []}), stop() {}, duck: value => { log.ducked = value; }
+      }),
+      speechProgress: () => ({elapsed: 0})
+    },
+    dsp: {presets: {Velvet: []}}
+  })[name]);
+  await audio.init(true, false);
+  await audio.startMic(false);
+  hooks.onLevel(.005);
+  assert.equal(log.activity, 0);
+  hooks.onLevel(.08);
+  hooks.onLevel(.09); // Closely spaced meter readings are a single activity signal.
+  assert.equal(log.activity, 1);
+  hooks.onSpeech();
+  assert.equal(log.activity, 2);
+  assert.deepEqual(log.mic, []);
+  hooks.onReady();
+  await audio.prepare('Velvet', 1);
+  const playing = speak();
+  hooks.onSpeech();
+  hooks.onLevel(.08);
+  assert.equal(log.ducked, true);
+  assert.equal(log.interrupts, 0);
+  assert.equal(log.activity, 2);
+  audio.close();
+  await assert.rejects(playing, {name: 'AbortError'});
+  hooks.onSpeech();
+  hooks.onLevel(.08);
+  assert.equal(log.activity, 2);
 });
 
 test('reset clears the prior session echo filter, even during playback', async () => {
