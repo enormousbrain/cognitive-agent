@@ -5,6 +5,7 @@ import json
 
 from .core import (Goal, Governance, Profile, advance, anticipation, belief_metrics,
                    canonical, clamp, initial_state, observe, rank)
+from . import meeting
 from .study_probes import probe
 
 HOUR = 3600
@@ -201,7 +202,11 @@ def apply(profile, state, event, step, reflection):
     else:
         require(not state["stopped"], "Resume the study before interacting")
         study = state["study"]
-        if kind == "encounter":
+        if kind == "meeting":
+            state, label = meeting.encounter(profile, state, event, step, reflection, observe_at)
+        elif "meeting" in study:
+            raise ValueError("Start a separate study for non-workshop interactions")
+        elif kind == "encounter":
             state = encounter(profile, state, event, step)
             label = TOPICS[event["topic"]][0] + " · " + {
                 "notice": "discovery", "support": "confirmation",
@@ -262,6 +267,7 @@ def frame(state, label, step):
                        "origin": t["origin"], "plan": t["follow_up"], "mass": belief["mass"],
                        "probability": belief["probability"], "gap": belief["gap"]}
     return {"step": step, "label": label, "time": state["time"], "revision": state["revision"],
+            "meeting": s["meeting"]["events"][-1] if "meeting" in s else None,
             "stopped": state["stopped"], "style": s["style"], "shared": s["shared_topic"],
             "episodes": len(s["episodes"]), "reflections": len(s["reflections"]),
             "restores": s["restores"], "turns": len(s["history"]), "topics": topics,
