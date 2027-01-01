@@ -70,7 +70,8 @@ def interpret(text, previous):
 class Lumen:
     """One session. Each committed turn has at most one input and one delivery."""
 
-    def __init__(self):
+    def __init__(self, *, classify=interpret):
+        self._classify = classify
         self.profile, _ = new_study("balanced")
         self.state = initial_state(self.profile, 0)
         self.state["study"] = {"topics": {}, "reflections": []}
@@ -141,7 +142,7 @@ class Lumen:
         self.awaiting = True
         # Pronouns in a report may refer to the recent topic, never an old one.
         recent = self.focus if self.state["time"] - self.focus_at <= 1800 else None
-        self.mode, value = interpret(text, recent)
+        self.mode, value = self._classify(text, recent)
         mode = self.mode
         e, now = self._follow_up(), self.state["time"]
         pending = e and e["status"] == "pending"
