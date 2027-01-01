@@ -56,6 +56,14 @@ class PreviewTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_private_mode_requires_its_own_configuration(self):
+        request = {"op": "private", "action": "session"}
+        self.assertEqual(self.request(request), {"enabled": False, "email": None})
+        self.request(request, status=403, Origin="https://elsewhere.invalid")
+        self.request({**request, "action": "code", "email": "person@example.invalid"}, status=503)
+        self.request({**request, "token": "invalid"}, status=400)
+        self.stream.assert_not_called()
+
     def test_mock_and_observer_without_credentials(self):
         config = self.request()
         self.assertTrue(config["hosted"] and config["organism"])
@@ -171,10 +179,12 @@ class PackageTests(unittest.TestCase):
             subprocess.run(command, check=True)
             assets = {"public/" + name for name in (
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
+                "private.html", "private.css", "private.mjs", "private-client.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
+                "personal", "private_api", "private_store",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
@@ -183,6 +193,7 @@ class PackageTests(unittest.TestCase):
             routes = {row["source"]: row["destination"] for row in config["rewrites"]}
             expected = dict.fromkeys(("/", "/cognitive-agent", "/talk"), "/lumen.html")
             expected["/social"] = "/social.html"
+            expected["/private"] = "/private.html"
             expected["/continuity"] = "/continuity.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
                              for name in set(talk.MODULES) | {"chimera/chimera.wasm",
