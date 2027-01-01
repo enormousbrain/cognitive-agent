@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Social development · Cognitive Lab</title>
+  <link rel="stylesheet" href="/social.css">
+  <script type="module" src="/social.mjs"></script>
+</head>
+<body>
+<header>
+  <nav class="wrap" aria-label="Cognitive Lab">
+    <a class="brand" href="/" id="home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>
+      Cognitive Lab
+    </a>
+    <a href="/talk">Talk to Lumen ↗</a>
+  </nav>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <h1>Social development</h1>
+      <p>One Lumen, three people. See how a month of feedback changes who gets a follow-up.</p>
+    </div>
+    <label class="profile">Temperament
+      <select id="profile" disabled>
+        <option value="reserved">Reserved</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="bold">Bold</option>
+      </select>
+    </label>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <section id="trial" aria-busy="true" aria-label="Thirty daily conversations">
+    <div class="panels">
+      <div class="pane history">
+        <div class="row">
+          <h2 id="metric-name">Social confidence</h2>
+          <select id="metric" aria-label="Chart metric">
+            <option value="confidence">Confidence</option>
+            <option value="curiosity">Curiosity</option>
+            <option value="caution">Caution</option>
+            <option value="asked">Questions asked</option>
+          </select>
+        </div>
+        <div id="legend"></div>
+        <div id="plot">
+          <svg id="chart" role="img" aria-label="Simulated social development over thirty days"></svg>
+        </div>
+        <div id="transport">
+          <button id="play" disabled>Play</button>
+          <input id="day" type="range" aria-label="Day of experiment" min="0" max="30" step="1" value="30" disabled>
+          <output id="position" for="day">Day 30 / 30</output>
+        </div>
+        <p class="caption" id="metric-note"></p>
+      </div>
+      <div class="pane people">
+        <h2>Would Lumen ask?</h2>
+        <p class="caption">Same robot story. Same 12-second pause.</p>
+        <div id="people"></div>
+        <p class="caption">Change a response pattern to rerun all 30 days.</p>
+      </div>
+    </div>
+    <section id="inspector" class="pane" aria-label="Inspect a relationship">
+      <div class="row">
+        <div id="tabs" role="group" aria-label="Inspect person"></div>
+        <span id="stamp"></span>
+      </div>
+      <div id="details"></div>
+    </section>
+  </section>
+  <section class="pane memory">
+    <div class="row">
+      <div><h2>Relationship memory</h2><p id="storage" class="caption"></p></div>
+      <button class="primary" id="save" disabled>Remember this month</button>
+    </div>
+    <p role="status" id="notice">Loading saved experiences…</p>
+    <div id="saved"></div>
+    <div class="row">
+      <button id="restart" hidden>Preview another month</button>
+      <button class="link" id="reload">Reload memory</button>
+      <button class="link" id="forget" hidden>Forget all</button>
+    </div>
+  </section>
+  <details class="help">
+    <summary>How this experiment works</summary>
+    <p>Each day starts with “I built a little robot that’s learning to walk.” All three conversations get the same pause that day. Lumen uses its current confidence to decide whether to ask before the person moves on. A reply can only influence the next day after a question was asked.</p>
+    <p>Encouragement adds the most positive evidence. Engagement adds less. An interruption is weaker evidence than direct discouragement. A quiet request stops initiative in that conversation. Neutral replies, silence and requests for quiet add no negative evidence. Older experiences gradually carry less weight.</p>
+    <p>The 12-second comparison is a separate test using the selected day’s updated confidence. It never supplies feedback. These are synthetic patterns, not predictions about real people. No model or microphone is used here.</p>
+    <p>Saving applies all three histories through the selected day. Every memory holds up to 90 recent sessions per person. Only reaction categories are stored. A new conversation uses its own starting temperament plus the learned adjustment. In Talk to Lumen, choosing a person enables automatic saving of that session’s reactions.</p>
+  </details>
+</main>
+<dialog id="confirm">
+  <h2>Forget all three histories?</h2>
+  <p>This removes all saved social experiences with Mira, Rowan and Theo here. Other lab studies stay intact.</p>
+  <form method="dialog"><button>Cancel</button><button id="erase" value="erase">Forget all</button></form>
+</dialog>
+</body>
+</html>
