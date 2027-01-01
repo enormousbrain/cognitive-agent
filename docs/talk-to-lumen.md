@@ -46,6 +46,11 @@ The [Social development experiment](social-development.md) can simulate
 a month, inspect saved outcomes and clear all three relationships. Use Guest
 for comparisons that should exclude prior relationship history.
 
+Use [Continuity](continuity.md) to isolate what happens when the same
+synthetic person returns on a second simulated device days later.
+It can read that person's saved adjustment. The trial uses scripted
+dialogue and keeps its own history separate from Talk.
+
 ## Paired experiment for behavior changes
 
 Start each run with **New session**, Offline selected and voice off. The
