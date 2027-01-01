@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 from cognitive_agent.talk import MODULES, PHYSICAL
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs")
-PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "talk",
+PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
           "study", "study_probes", "meeting", "loan")
 
 

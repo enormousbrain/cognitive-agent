@@ -174,6 +174,23 @@ class TalkHTTPTests(unittest.TestCase):
             self.request({**comparison, "model": "mock"}, status=400)
             propose.assert_not_called()
 
+    def test_feedback_comparison_is_synthetic_and_never_calls_a_faculty(self):
+        trial = {"op": "reactions", "traits": PRESETS["balanced"], "quiet": 12}
+        with patch("cognitive_agent.talk.propose_question") as propose, \
+             patch("cognitive_agent.talk.stream_reply") as reply:
+            initial = self.request(VIEW)
+            result = self.request(trial)
+            self.assertEqual(result, self.request(trial))
+            self.assertEqual({k: v["action"] for k, v in result["results"].items()},
+                             {"encouraged": "speak", "neutral": "wait",
+                              "interrupted": "reflect", "quiet": "hold"})
+            for extra in ({"turns": [PAST]}, {"model": "mock"}, {"generate": True},
+                          {"traits": {}}, {"quiet": True}, {"quiet": 61}):
+                self.request({**trial, **extra}, status=400)
+            self.assertEqual(self.request(VIEW), initial)
+            propose.assert_not_called()
+            reply.assert_not_called()
+
     def test_initiative_replay_is_timed_delivery_only_and_cannot_chain(self):
         data = self.opportunity()
         result = self.request(data)

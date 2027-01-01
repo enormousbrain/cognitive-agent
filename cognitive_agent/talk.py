@@ -5,6 +5,7 @@ import threading
 from .lumen import Lumen
 from .initiative import PRESETS, decide, requests_quiet, validate_traits
 from .lumen_stream import propose_question, stream_reply
+from .reactions import compare_reactions
 from .models import ChatCompletionsFaculty, ModelError, text_field
 
 MAX_TURNS = 80
@@ -208,6 +209,10 @@ def records(entity, faculty, data, cancelled, token=None):
 
 
 def respond(handler, data, faculties, token=None):
+    if isinstance(data, dict) and data.get("op") == "reactions":
+        require(set(data) == {"op", "traits", "quiet"})
+        handler.send_json(200, compare_reactions(data["traits"], data["quiet"]))
+        return
     if isinstance(data, dict) and data.get("op") == "compare":
         handler.send_json(200, compare(data))
         return

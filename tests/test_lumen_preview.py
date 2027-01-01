@@ -69,6 +69,16 @@ class PreviewTests(unittest.TestCase):
         self.request(TURN, status=400, Authorization="Bearer token-marker")
         self.stream.assert_not_called()
 
+    def test_feedback_comparison_works_with_or_without_gateway(self):
+        trial = {"op": "reactions", "traits": self.request()["profiles"]["balanced"], "quiet": 12}
+        with patch.object(talk, "propose_question") as draft:
+            result = self.request(trial)
+            self.assertEqual(result, self.request(trial, **{"x-vercel-oidc-token": "token-marker"}))
+            self.assertEqual(result["results"]["neutral"]["retry"], 2)
+            self.assertEqual(result["results"]["quiet"]["action"], "hold")
+            draft.assert_not_called()
+            self.stream.assert_not_called()
+
     def test_initiative_requires_separate_generation_opt_in(self):
         injected = {"x-vercel-oidc-token": "token-marker"}
         profiles = self.request(**injected)["profiles"]
@@ -134,7 +144,7 @@ class PackageTests(unittest.TestCase):
             subprocess.run(command, check=True)
             assets = {"public/" + name for name in ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
-                "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "talk",
+                "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
                 "study", "study_probes", "meeting", "loan")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})

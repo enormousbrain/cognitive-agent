@@ -100,8 +100,44 @@ function showDecision(host, decision, source) {
   }
 }
 
+const reactions = {
+  encouraged: 'Encouraged', neutral: 'Neutral', interrupted: 'Interrupted', quiet: 'Quiet requested'
+};
+
+function showReactions(data) {
+  $('sample-text').textContent = 'Lumen asked “' + data.question + '”';
+  $('second-pause').textContent = 'After a minute, the same person asks “' + data.opportunity +
+    '” Each trial ends with a ' + data.quiet + 's pause.';
+  const list = $('outcomes');
+  const open = Array.from(list.querySelectorAll('details[open]'), item => item.dataset.key);
+  list.textContent = '';
+  for (const [key, label] of Object.entries(reactions)) {
+    const decision = data.results[key];
+    const row = node('details', '', 'outcome');
+    row.dataset.key = key;
+    row.open = open.includes(key);
+    const summary = node('summary', '');
+    const name = node('div', '', 'response');
+    const quote = key === 'interrupted' ? 'Speech cut at the final word' : '“' + data.reactions[key] + '”';
+    name.append(node('strong', label), node('small', quote));
+    const change = node('div', '', 'change');
+    const value = decision.feedback;
+    change.append(node('small', 'Feedback'), node('span', signed(value), value > 0 ? 'positive' : value < 0 ? 'negative' : ''));
+    const verdict = node('div', '', 'outcome-action');
+    const suffix = decision.retry ? ' ' + decision.retry + 's' : '';
+    verdict.append(node('span', labels[decision.action] + suffix, 'verdict ' + decision.action),
+      node('small', Object.keys(decision.terms).length ? 'Score ' + decision.score.toFixed(2) : 'Boundary'));
+    summary.append(name, change, verdict);
+    const details = node('div', '', 'decision');
+    showDecision(details, decision);
+    row.append(summary, details);
+    list.append(row);
+  }
+}
+
 export function createExperiment({post, getTurns, allowed, deliver, interrupt, time, stopMic}) {
   let presets, profiles, sampleTurns, selected = 'balanced', revision = 0, debounce, controller;
+  let feedback = false;
   const dialog = $('experiment');
   const toggle = $('initiative');
   const status = text => { $('initiative-status').textContent = text; };
@@ -153,17 +189,22 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     const quiet = Number($('silence').value);
     $('seconds').textContent = quiet + 's';
     paint($('silence'));
-    $('sample-text').textContent = sample ? '“I built a little robot that’s learning to walk.”'
-      : '“' + sampleTurns[sampleTurns.length - 1].message + '”';
-    $('profiles').setAttribute('aria-busy', 'true');
+    if (!feedback) {
+      $('sample-text').textContent = sample ? '“I built a little robot that’s learning to walk.”'
+        : '“' + sampleTurns[sampleTurns.length - 1].message + '”';
+    }
+    $('lab-grid').setAttribute('aria-busy', 'true');
     $('compare-error').textContent = '';
     debounce = setTimeout(async () => {
       controller = new AbortController();
       try {
-        const response = await post({op: 'compare', turns: sample ? [] : sampleTurns,
-          profiles, quiet, sample}, controller.signal);
-        const {decisions} = await response.json();
+        const request = feedback ? {op: 'reactions', traits: profiles[selected], quiet}
+          : {op: 'compare', turns: sample ? [] : sampleTurns, profiles, quiet, sample};
+        const response = await post(request, controller.signal);
+        const data = await response.json();
         if (id !== revision) return;
+        if (feedback) return showReactions(data);
+        const {decisions} = data;
         $('verdicts').textContent = '';
         for (const [name, decision] of Object.entries(decisions)) {
           const outcome = node('div', '');
@@ -175,12 +216,31 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
       } catch (error) {
         if (id !== revision) return;
         $('compare-error').textContent = error.message;
+        $('outcomes').textContent = $('second-pause').textContent = '';
         $('verdicts').textContent = '';
         for (const key of Object.keys(profiles)) $('outcome-' + key).textContent = '';
       } finally {
-        if (id === revision) $('profiles').setAttribute('aria-busy', 'false');
+        if (id === revision) $('lab-grid').setAttribute('aria-busy', 'false');
       }
     }, 120);
+  }
+  function mode(showFeedback) {
+    feedback = showFeedback;
+    dialog.classList.toggle('feedback', feedback);
+    $('show-feedback').setAttribute('aria-pressed', String(feedback));
+    $('show-profiles').setAttribute('aria-pressed', String(!feedback));
+    $('scenario').hidden = feedback;
+    $('verdicts').hidden = feedback;
+    $('next-profile').hidden = $('reactions').hidden = !feedback;
+    $('next-profile').value = selected;
+    $('sample-text').textContent = '';
+    $('compare-intro').textContent = feedback
+      ? 'Bold asks about a walking robot. Compare how four reactions affect the next decision.'
+      : 'Choose a profile for live conversation. These comparisons run silently, without model calls.';
+    $('compare-note').textContent = feedback
+      ? 'Synthetic trial. Expand a reaction to see the next decision. A request for quiet takes priority over the score.'
+      : 'Same history and clock for all three. Enable Initiative in the conversation to try the selected profile after your next turn.';
+    compare();
   }
   function choose(name) {
     selected = name;
@@ -261,8 +321,12 @@ export function createExperiment({post, getTurns, allowed, deliver, interrupt, t
     $('scenario').options[1].disabled = !sampleTurns.length;
     $('scenario').value = sampleTurns.length ? 'current' : 'robot';
     dialog.showModal();
-    compare();
+    dialog.scrollTop = 0;
+    mode(false);
   };
+  $('show-profiles').onclick = () => mode(false);
+  $('show-feedback').onclick = () => mode(true);
+  $('next-profile').onchange = () => { choose($('next-profile').value); compare(); };
   $('scenario').onchange = compare;
   $('silence').oninput = compare;
   $('defaults').onclick = () => { build(); $('silence').value = 12; compare(); };

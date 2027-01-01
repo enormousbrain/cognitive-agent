@@ -82,11 +82,20 @@
     <h2 id="experiment-title">Compare initiative</h2>
     <button id="close-experiment">Done</button>
   </div>
-  <p>Choose a profile for live conversation. These comparisons run silently, without model calls.</p>
+  <div class="experiments" role="group" aria-label="Experiment">
+    <button id="show-profiles" aria-pressed="true">Profiles</button>
+    <button id="show-feedback" aria-pressed="false">Feedback</button>
+  </div>
+  <p id="compare-intro"></p>
   <div id="experiment-controls">
     <select id="scenario" aria-label="Conversation for comparison">
       <option value="robot">Robot example</option>
       <option value="current">Last exchange</option>
+    </select>
+    <select id="next-profile" aria-label="Profile after feedback" hidden>
+      <option value="bold">Bold</option>
+      <option value="balanced">Balanced</option>
+      <option value="reserved">Reserved</option>
     </select>
     <label for="silence">Quiet pause <output id="seconds">12s</output></label>
     <input type="range" id="silence" min="0" max="60" value="12">
@@ -94,9 +103,15 @@
   </div>
   <p id="sample-text"></p>
   <div id="verdicts"></div>
-  <div id="profiles"></div>
+  <div id="lab-grid">
+    <div id="profiles"></div>
+    <section id="reactions" aria-label="How Lumen responds to feedback" hidden>
+      <div id="outcomes"></div>
+      <p id="second-pause"></p>
+    </section>
+  </div>
   <small role="alert" id="compare-error"></small>
-  <small>Same history and clock for all three. Enable Initiative in the conversation to try the selected profile after your next turn.</small>
+  <small id="compare-note"></small>
 </dialog>
 </body>
 </html>
