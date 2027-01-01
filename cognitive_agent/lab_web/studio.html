@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b1016">
 <title>Entity Studio · Cognitive Lab</title>
 <link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/becoming.css">
 <script type="module" src="/studio.mjs"></script>
 </head>
 <body>
@@ -16,9 +17,12 @@
 <main>
   <div class="intro">
     <div><h1>Entity Studio</h1>
-      <p>Two minds start alike. Change their experiences and watch what they choose.</p></div>
+      <p id="intro">Two minds start alike. Change their experiences and watch what they choose.</p></div>
     <label class="experiment">Experiment
       <select id="preset" disabled>
+        <option value="becoming">Becoming · 30 days</option>
+        <option value="together">Becoming · Same experiences</option>
+        <option value="reverse">Becoming · Swap histories</option>
         <option value="paths">Different paths</option>
         <option value="matched">Identical experiences</option>
         <option value="swapped">Swap histories</option>
@@ -44,6 +48,22 @@
         <output id="clock"></output>
       </div>
       <div class="narration"><span id="guide" role="status"></span><span id="visit"></span></div>
+      <div id="voices" hidden>
+        <div class="audio-bar">
+          <button id="tour" class="bright" data-audio disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4M7 6v12M12 2v20M17 7v10M22 10v4"/></svg>
+            Hear evolution
+          </button>
+          <button id="duet" data-audio disabled>Hear both</button>
+          <select id="script" aria-label="Preview words">
+            <option value="line">Same sentence</option>
+            <option value="self">Self-portraits</option>
+          </select>
+          <button id="silence" hidden>Stop audio</button>
+          <span id="audio-state" role="status">Loading voices…</span>
+        </div>
+        <div class="ribbons" aria-hidden="true"></div>
+      </div>
     </section>
     <section class="twins" aria-label="Entity comparison"></section>
     <section class="comparison">
@@ -64,7 +84,8 @@
       <div class="edit">
         <label>Give Lumen<select id="left"></select></label>
         <label>Give Sol<select id="right"></select></label>
-        <button id="apply" class="bright">Add step</button>
+        <button id="apply">Add step</button>
+        <button id="day" class="bright">Live a day</button>
       </div>
       <div class="extra">
         <button id="probe">Ask both about interests</button>
@@ -82,7 +103,9 @@
     <footer>
       <details><summary>How this works</summary>
         <p>Both entities start with the same drives, social confidence and rules. Color identifies each one. The moving forms respond to interest and emotion. Read the bars for measurements. Goal scores combine evidence, affect, cost and permissions.</p>
-        <p>Turns share a virtual clock. Only advancing time or testing a pause moves it. A pause shows what each entity would do, without sending a message. A restart saves and restores both minds and ends the current visit.</p>
+        <p>In Becoming, each day advances both clocks before the encounter. After a completed observation, each entity can reflect once per 24 hours. Run moves through the journal silently. Hear evolution visits key voice changes. Hear both compares the current step. The two traces show speaking speed. Dots mark adopted voices.</p>
+        <p>Open questions and contradictory reports pull expression in different directions. A voice must fit better on three separate observations to become a preference. The experiment scores a predicted fit. Listening to a sample gives neither entity feedback. Self-portraits use local templates and synthetic topics.</p>
+        <p>Start fresh to try a different month. Live a day advances the clock, then adds your chosen experiences. Add step keeps the same time. A pause shows what each entity would do, without sending a message. A restart saves and restores both minds and ends the current visit.</p>
         <p>Relationships keep separate interests, confidence and nicknames. Only Mira can approve a public name here. A proposal alone expires on handoff. Removing a saved name affects future steps. Start fresh to clear the local experiment.</p>
       </details>
       <p id="storage"></p>
@@ -98,6 +121,17 @@
       </div>
     </div>
     <div class="content">
+      <div class="persona" hidden>
+        <div class="sound">
+          <div><div class="tag choice"></div><strong class="preset"></strong><span class="pace"></span></div>
+          <button class="listen" data-audio disabled>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3 L16 10 L4 17Z"/></svg>Listen
+          </button>
+        </div>
+        <div class="portrait-text"></div>
+        <p class="aim"></p>
+        <details class="inner"><summary>Memory &amp; identity</summary><div></div></details>
+      </div>
       <div class="exchange"><p class="stimulus"></p><p class="answer"></p></div>
       <div class="objective"><div class="tag">Leading goal</div><strong></strong><span></span></div>
       <div class="meters"></div>

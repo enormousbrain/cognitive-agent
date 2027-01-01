@@ -14,7 +14,7 @@ from .study import DAY, HOUR
 
 LIMIT = 80
 PEOPLE = {"mira": "Mira", "rowan": "Rowan"}
-CAPS = frozenset(("routine", "investigate", "prepare"))
+CAPS = frozenset(("routine", "investigate", "prepare", "develop", "try-voice", "adopt-voice"))
 BODIES = {"lab": CAPS, "speaker": frozenset(("routine",))}
 PROFILES = (Profile("studio-a", "Lumen"), Profile("studio-b", "Sol"))
 # These are inputs to the same interpreter as Talk, never instructions to
@@ -29,6 +29,9 @@ MESSAGES = {
     "rhythm": "It worked when I changed the rhythm.",
     "garden": "My seedlings are leaning toward the window.",
     "sky": "I spotted a new star through the telescope.",
+    "failed": "The music experiment failed.",
+    "sprout": "It worked when I moved the seedlings.",
+    "wilt": "My experiment with the seedlings failed.",
     "plan": "I’ll be back in ten minutes.",
     "return": "I’m back.",
     "cancel": "Cancel the follow-up.",
@@ -40,6 +43,8 @@ EXPERIENCES = {
     "walked": "See it walk", "fell": "See it fall",
     "music": "Hear a new rhythm", "beat": "Remove a beat", "rhythm": "Test the rhythm",
     "garden": "Watch seedlings grow", "sky": "Spot a new star",
+    "failed": "Hear a failed take", "sprout": "Rescue the seedlings", "wilt": "See the seedlings wilt",
+    "original": "Prefer the original voice", "open": "Withdraw voice preference",
     "encouraged": "Welcome a question", "discouraged": "Discourage a question",
     "interrupted": "Interrupt a reply", "plan": "Promise a return in 10 min",
     "return": "Come back", "cancel": "Cancel the promise",
@@ -83,7 +88,26 @@ NAMES = [
     ["person", "mira"], ["pair", "identity", "identity"],
     ["pair", "forget", "forget"], ["pair", "identity", "identity"],
 ]
+# A single day advances both clocks before an encounter. These are inputs
+# only. Neither an entity label nor a day number enters preference scoring.
+JOURNEY = [
+    ("garden", "garden"), ("sky", "sky"), ("music", "music"),
+    ("robot", "beat"), ("walked", "rhythm"), ("fell", "music"),
+    ("balance", "beat"), ("discouraged", "encouraged"), ("robot", "music"),
+    ("garden", "sky"), ("sprout", "music"), ("wilt", "beat"),
+    ("balance", "music"), ("robot", "garden"), ("interests", "interests"),
+    ("original", "original"), ("balance", "music"), ("sky", "rhythm"),
+    ("robot", "beat"), ("garden", "music"), ("balance", "sky"),
+    ("robot", "music"), ("walked", "beat"), ("interrupted", "encouraged"),
+    ("garden", "music"), ("balance", "sky"), ("robot", "beat"),
+    ("garden", "music"), ("robot", "music"), ("interests", "interests"),
+]
+MONTH = [["day", a, b] for a, b in JOURNEY]
+MONTH.insert(-1, ["restart"])
 PRESETS_STUDIO = {
+    "becoming": MONTH,
+    "together": [["day", e[1], e[1]] if e[0] == "day" else e for e in MONTH],
+    "reverse": [["day", e[2], e[1]] if e[0] == "day" else e for e in MONTH],
     "paths": PATHS, "social": SOCIAL, "promise": ANTICIPATION,
     "names": NAMES,
     "matched": [["pair", e[1], e[1]] if e[0] == "pair" else e for e in PATHS],
@@ -98,7 +122,7 @@ def valid_event(event):
     kind = event[0]
     if kind == "restart":
         return len(event) == 1
-    if kind == "pair":
+    if kind in ("pair", "day"):
         return (len(event) == 3 and event[1:] != ["idle", "idle"]
                 and all(isinstance(key, str) and key in EXPERIENCES for key in event[1:]))
     if len(event) != 2:
@@ -124,6 +148,13 @@ def pair(runtime, person, body):
 def experience(handle, kind, key):
     if kind == "idle":
         return {"event": "No new experience"}
+    if kind in ("original", "open"):
+        try:
+            handle.listener_preference(key, "Velvet" if kind == "original" else None)
+        except PermissionError:
+            return {"event": "This device cannot record a preference."}
+        return {"event": "I liked your original voice better." if kind == "original"
+                else "Choose whichever voice feels right."}
     if kind == "offer":
         if handle.view()["naming"]["pending"]:
             return {"event": "Pip is already awaiting confirmation"}
@@ -168,7 +199,8 @@ def _frame(handles, now, messages):
         view = handle.view()
         if view["time"] != now:
             raise ValueError("Entity clocks are out of sync")
-        entities.append({**view, "label": profile.name, "experience": event})
+        entities.append({**view, "label": profile.name, "experience": event,
+                         "self": handle.sense_self()})
     return {"at": now, "entities": entities}
 
 
@@ -180,7 +212,8 @@ def evaluate(payload):
         raise ValueError("Invalid Studio experiment")
     events = payload["events"]
     if (not isinstance(events, list) or len(events) > LIMIT or not all(map(valid_event, events))
-            or sum(e[1] for e in events if e[0] in ("pause", "time")) > 30 * DAY):
+            or sum(DAY if e[0] == "day" else e[1] for e in events
+                   if e[0] in ("day", "pause", "time")) > 30 * DAY):
         raise ValueError("Use up to 80 Studio events and 30 simulated days")
 
     now, person, body = 0, "mira", "lab"
@@ -191,7 +224,12 @@ def evaluate(payload):
     turns = [[], []]
     for step, event in enumerate(events, 1):
         key, kind = f"step-{step}", event[0]
-        if kind == "pair":
+        if kind in ("pair", "day"):
+            if kind == "day":
+                now += DAY
+                turns = [[], []]
+                for handle in handles:
+                    handle.advance(key + "-clock", DAY)
             outputs = []
             for lane, handle in enumerate(handles):
                 result = experience(handle, event[lane + 1], key)

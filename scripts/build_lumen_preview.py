@@ -13,11 +13,12 @@ from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
           "studio.html", "studio.css", "studio.mjs",
+          "becoming.css", "becoming.mjs", "becoming-audio.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-          "entities", "studio",
+          "entities", "studio", "becoming",
           "personal", "private_api", "private_store",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
@@ -26,7 +27,7 @@ def page_headers(page, *, speech=False):
     # Only the voice renderer needs WebAssembly and a blob worker.
     wasm = " 'wasm-unsafe-eval'" if speech else ""
     worker = "worker-src 'self' blob:; " if speech else ""
-    return {"source": f"/{page}(\\.html)?", "headers": [
+    headers = [
         {"key": "X-Frame-Options", "value": "DENY"},
         {"key": "Referrer-Policy", "value": "no-referrer"},
         {"key": "Cache-Control", "value": "private, no-store"},
@@ -35,7 +36,10 @@ def page_headers(page, *, speech=False):
             "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
             f"{worker}object-src 'none'; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'self'")},
-    ]}
+    ]
+    if page == "studio":
+        headers.append({"key": "Permissions-Policy", "value": "microphone=()"})
+    return {"source": f"/{page}(\\.html)?", "headers": headers}
 
 
 def build(output, bundle_supabase=False):
@@ -79,7 +83,7 @@ def build(output, bundle_supabase=False):
         "outputDirectory": "public",
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
-        "headers": [page_headers("private", speech=True), page_headers("studio")],
+        "headers": [page_headers("private", speech=True), page_headers("studio", speech=True)],
     }
     (output / "vercel.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 

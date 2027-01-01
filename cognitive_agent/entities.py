@@ -13,7 +13,7 @@ from hashlib import sha256
 import re
 from threading import RLock
 
-from . import initiative, social
+from . import becoming, initiative, social
 from .core import Governance, Profile, canonical, identifier, unit
 from .lumen import Conversation
 from .models import text_field
@@ -40,6 +40,7 @@ class _Relationship:
     receipts: dict[str, str] = field(default_factory=dict)
     outcomes: list[str] = field(default_factory=list)
     preferred_name: str | None = None
+    development: becoming.Development = field(default_factory=becoming.Development)
 
     def presentation(self, entity):
         """Read-only speech projection. Neither the profile nor memory is renamed."""
@@ -58,12 +59,12 @@ class _Relationship:
     def snapshot(self):
         return {"conversation": self.conversation.snapshot(),
                 "receipts": self.receipts.copy(), "outcomes": self.outcomes.copy(),
-                "preferred_name": self.preferred_name}
+                "preferred_name": self.preferred_name, "development": self.development.snapshot()}
 
     @classmethod
     def restore(cls, data, profile):
         if (not isinstance(data, dict)
-                or set(data) - {"preferred_name"} != {"conversation", "receipts", "outcomes"}):
+                or set(data) - {"preferred_name", "development"} != {"conversation", "receipts", "outcomes"}):
             raise ValueError("Invalid relationship checkpoint")
         conversation = Conversation.restore(data["conversation"], Governance())
         receipts, outcomes = data["receipts"], data["outcomes"]
@@ -74,7 +75,9 @@ class _Relationship:
                 or not all(isinstance(o, str) and o in social.WEIGHTS for o in outcomes)):
             raise ValueError("Invalid relationship checkpoint")
         name = data.get("preferred_name")
-        return cls(conversation, receipts.copy(), outcomes.copy(), _name(name) if name is not None else None)
+        development = becoming.Development.restore(data.get("development"), conversation.state["time"])
+        return cls(conversation, receipts.copy(), outcomes.copy(), _name(name) if name is not None else None,
+                   development)
 
 
 @dataclass
@@ -83,6 +86,7 @@ class _Entity:
     confidence: float
     relationships: dict[str, _Relationship] = field(default_factory=dict)
     preferred_name: str | None = None
+    preferred_voice: str = becoming.DEFAULT
     # Only the trusted host can set the following. Never serialize these.
     people: frozenset[str] = frozenset()
     naming_people: frozenset[str] = frozenset()
@@ -172,7 +176,7 @@ class EntityRuntime:
         with self._lock:
             return {"version": 1, "entities": {
                 key: {"profile": asdict(e.profile), "confidence": e.confidence,
-                      "preferred_name": e.preferred_name,
+                      "preferred_name": e.preferred_name, "preferred_voice": e.preferred_voice,
                       "relationships": {person: scope.snapshot()
                                         for person, scope in e.relationships.items()}}
                 for key, e in self._entities.items()}}
@@ -187,7 +191,7 @@ class EntityRuntime:
             raise ValueError("Unsupported runtime checkpoint")
         for key, record in data["entities"].items():
             if (not isinstance(record, dict)
-                    or set(record) - {"preferred_name"} != {"profile", "confidence", "relationships"}
+                    or set(record) - {"preferred_name", "preferred_voice"} != {"profile", "confidence", "relationships"}
                     or not isinstance(record["relationships"], dict)):
                 raise ValueError("Invalid entity checkpoint")
             try:
@@ -197,6 +201,7 @@ class EntityRuntime:
             if profile.entity_id != key:
                 raise ValueError("Checkpoint identity mismatch")
             entity = _Entity(profile, unit(record["confidence"]))
+            entity.preferred_voice = becoming.preset(record.get("preferred_voice", becoming.DEFAULT))
             if record.get("preferred_name") is not None:
                 entity.preferred_name = _name(record["preferred_name"])
             for person, scope in record["relationships"].items():
@@ -244,6 +249,16 @@ class Attachment:
                     "person_id": self.person_id, "body_id": self.body_id,
                     "capabilities": sorted(self.capabilities), "awaiting": scope.conversation.awaiting,
                     "relationship": relationship, "confidence": relationship["confidence"]}
+
+    def sense_self(self):
+        """Private interoception for the host. Never forward this to a speech adapter."""
+        with self._current() as (entity, scope):
+            return scope.development.sense(self.view(), entity.preferred_voice, self.capabilities)
+
+    def voice(self):
+        """Audition the current choice without updating it or starting playback."""
+        with self._current() as (entity, scope):
+            return scope.development.voice(entity.preferred_voice, self.capabilities)
 
     def consider(self, turns, traits, quiet):
         """Evaluate a pause with the host's scoped session history. No dispatch."""
@@ -293,8 +308,17 @@ class Attachment:
                     raise ValueError("No pending reply")
                 text_field(args[0], empty=True)
                 conversation.delivered(*args)
+                if ("develop" in self.capabilities and "investigate" in self.capabilities
+                        and args[0].strip() and not args[1]):
+                    entity.preferred_voice = scope.development.reflect(
+                        conversation, entity.preferred_voice, self.capabilities)
             elif kind == "advance":
                 conversation.advance(*args)
+                scope.development.expire(conversation.state["time"])
+            elif kind == "listener":
+                if "develop" not in self.capabilities:
+                    raise PermissionError("Development disabled")
+                scope.development.listener = None if args[0] is None else becoming.preset(args[0])
             elif kind == "feedback":
                 outcome, = args
                 if not isinstance(outcome, str) or outcome not in social.WEIGHTS:
@@ -330,6 +354,10 @@ class Attachment:
 
     def feedback(self, event_id, outcome):
         return self._apply(event_id, "feedback", outcome)
+
+    def listener_preference(self, event_id, preset):
+        """One person's opinion. Clear with None. Only future deliberations can use it."""
+        return self._apply(event_id, "listener", preset)
 
     def propose_name(self, event_id, name):
         """Stage one host-approved candidate for this visit only."""

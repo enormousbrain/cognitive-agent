@@ -1,6 +1,11 @@
 // This page plays the reference host's observations. It never simulates a score.
+import {createGallery, dailyGuide, journeys} from "./becoming.mjs";
+
 const key = "cognitive-lab.studio.v1";
 const titles = {
+  becoming: "One shared voice. Run a month of encounters, or listen to the turning points.",
+  together: "Equal experiences should keep the same preferences, goals and voice.",
+  reverse: "Their histories are reversed. Do their voices follow?",
   paths: "One discovers a robot. The other hears a song. Will they ask the same question tomorrow?",
   matched: "Give both the same experiences. Their scores and choices should stay in sync.",
   swapped: "Reverse the original histories. See whether interests follow the experience.",
@@ -14,7 +19,7 @@ const signals = {
   excitement: "Excitement", energy: "Energy", frustration: "Frustration",
   surprise: "Surprise", satisfaction: "Satisfaction", uncertainty: "Uncertainty",
   interest: "Felt interest", Robotics: "Robotics interest", Music: "Music interest",
-  Nature: "Nature interest", Astronomy: "Astronomy interest"
+  Nature: "Nature interest", Astronomy: "Astronomy interest", temperament:"Expression"
 };
 const $ = (selector, root = document) => root.querySelector(selector);
 const percent = x => Math.round(x * 100) + "%";
@@ -25,6 +30,7 @@ const put = (el, content) => { el.textContent = content; };
 
 export function measure(e, metric) {
   if (metric === "confidence") return e.confidence;
+  if (metric === "temperament") return e.self?.temperament ?? .5;
   return e.signals[metric] ?? e.interests.find(t => t.label === metric)?.interest ?? 0;
 }
 
@@ -78,6 +84,7 @@ function guide(preset, step, events, frame) {
   if (!step) return titles[preset];
   const [kind, left, right] = events[step - 1];
   const [a, b] = frame.entities;
+  if ([left,right].includes("original")) return "A listener preference can influence the next trial. It cannot set a voice.";
   switch (kind) {
     case "restart": return "Both resumed from JSON checkpoints with fresh permissions.";
     case "pause": return "After 14 seconds of silence, would either ask a question? Preview only.";
@@ -277,7 +284,10 @@ export function validSavedRun(run, {presets, experiences, limit}) {
     const [type, value] = event;
     switch (type) {
       case "restart": return event.length === 1;
-      case "pair": return event.length === 3 && (value !== "idle" || event[2] !== "idle")
+      case "day":
+      case "pair":
+        if (type === "day") seconds += 86400;
+        return seconds <= 2592000 && event.length === 3 && (value !== "idle" || event[2] !== "idle")
         && event.slice(1).every(k => typeof k === "string" && Object.hasOwn(experiences, k));
       case "person": return event.length === 2 && ["mira","rowan"].includes(value);
       case "body": return event.length === 2 && ["lab","speaker"].includes(value);
@@ -319,8 +329,9 @@ async function start() {
   for (const [id, label] of Object.entries({auto:"Largest difference", ...signals}))
     $("#metric").add(new Option(label, id));
 
-  let preset = "paths", events = presets.paths, frames = initial.frames, step = 0;
+  let preset = "becoming", events = presets.becoming, frames = initial.frames, step = 0;
   let timer = null, busy = false, lastDraw = 0, custom = [], saved = true;
+  const gallery = createGallery(cards, {pause:stop, move:jump});
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   function animate(ms) {
     if (ms - lastDraw >= 50 && !document.hidden) {
@@ -342,6 +353,7 @@ async function start() {
       "This browser saves your step and custom event codes." : "Storage unavailable. Changes last until reload."));
   }
   function transport() {
+    gallery.lock(busy);
     put($("#play span"), timer ? "Pause" : step && step === events.length ? "Replay" : "Run");
     $("#play path").setAttribute("d", timer ? "M3 2h4v12H3zM9 2h4v12H9z" : "M3 2L14 8L3 14Z");
     $("#prev").disabled = busy || !step;
@@ -349,24 +361,33 @@ async function start() {
     $("#play").disabled = $("#scrub").disabled = busy || !events.length;
     $("#preset").disabled = busy;
     $("#apply").disabled = busy || ($("#left").value === "idle" && $("#right").value === "idle");
+    $("#day").disabled = $("#apply").disabled || frames[step]?.at > 29 * 86400;
   }
   function stop() {
     clearInterval(timer);
     timer = null;
     transport();
   }
+  function interrupt() {
+    gallery.stop();
+    stop();
+  }
   function show() {
     const frame = frames[step], [first] = frame.entities;
+    const developing = journeys.includes(preset) || preset === "custom";
+    put($("#intro"), developing ? "Two identical starting personalities. What will they become?" :
+      "Two minds start alike. Change their experiences and watch what they choose.");
     $("#preset").value = preset;
     $("#scrub").max = events.length;
     $("#scrub").value = step;
     put($("#step"), `${step} / ${events.length}`);
-    put($("#clock"), "+" + duration(frame.at));
-    put($("#guide"), guide(preset, step, events, frame));
+    put($("#clock"), journeys.includes(preset) ? "Day " + frame.at / 86400 : "+" + duration(frame.at));
+    put($("#guide"), dailyGuide(frame, frames[step-1], events[step-1]) || guide(preset, step, events, frame));
     put($("#visit"), person(first) + " · " + (first.body_id === "lab" ? "Full lab" : "Speaker"));
     cards.forEach(({card}, i) => paintLane(card, frame.entities[i]));
+    gallery.paint(frames, step, developing);
     plot(frames, step);
-    put($("#branch"), step < events.length ?
+    put($("#branch"), frame.at > 29 * 86400 ? "Rewind to an earlier day to change their history or start a new month." : step < events.length ?
       "Adding a step here keeps the past and replaces the remaining steps in your experiment." :
       "Give each entity a different experience or ask them both the same question.");
     put($("#person"), "Talk with " + (first.person_id === "mira" ? "Rowan" : "Mira"));
@@ -387,7 +408,7 @@ async function start() {
   }
   async function load(next, list, to) {
     if (busy) return;
-    stop();
+    interrupt();
     error("");
     busy = true;
     transport();
@@ -409,32 +430,37 @@ async function start() {
     }
   }
   function add(event) {
-    stop();
-    if (step >= limit || (["pause", "time"].includes(event[0]) && frames[step].at + event[1] > 2592000)) {
+    interrupt();
+    const elapsed = event[0] === "day" ? 86400 : ["pause","time"].includes(event[0]) ? event[1] : 0;
+    if (step >= limit || frames[step].at + elapsed > 2592000) {
       error("Limit reached. Rewind or start fresh to stay within 80 steps and 30 simulated days.");
       return;
     }
     return load("custom", fork(events, step, event), step + 1);
   }
 
+  const metricFor = name => journeys.includes(name) ? "temperament" :
+    ({social:"confidence", promise:"excitement"})[name] || "auto";
   $("#preset").onchange = event => {
     const next = event.target.value;
-    const keep = comparable.includes(next) && comparable.includes(preset);
-    $("#metric").value = ({social:"confidence", promise:"excitement"})[next] || "auto";
+    const keep = [comparable,journeys].some(group => group.includes(next) && group.includes(preset));
+    $("#metric").value = metricFor(next);
     load(next, next === "custom" ? custom : presets[next], keep ? step : next === "custom" ? custom.length : 0);
   };
   $("#play").onclick = () => {
+    gallery.stop();
     if (timer) return stop();
     if (step === events.length) jump(0);
-    timer = setInterval(() => jump(step + 1), 2700);
+    timer = setInterval(() => jump(step + 1), journeys.includes(preset) ? 1600 : 2700);
     jump(step + 1);
   };
-  $("#next").onclick = () => { stop(); jump(step + 1); };
-  $("#prev").onclick = () => { stop(); jump(step - 1); };
-  $("#scrub").oninput = ev => { stop(); jump(Number(ev.target.value)); };
+  $("#next").onclick = () => { interrupt(); jump(step + 1); };
+  $("#prev").onclick = () => { interrupt(); jump(step - 1); };
+  $("#scrub").oninput = ev => { interrupt(); jump(Number(ev.target.value)); };
   $("#metric").onchange = () => plot(frames, step);
   $("#left").onchange = $("#right").onchange = transport;
   $("#apply").onclick = () => add(["pair", $("#left").value, $("#right").value]);
+  $("#day").onclick = () => add(["day", $("#left").value, $("#right").value]);
   $("#probe").onclick = () => add(["pair", "interests", "interests"]);
   $("#pause").onclick = () => add(["pause", 14]);
   $("#advance").onclick = () => add(["time", Number($("#elapsed").value)]);
@@ -442,7 +468,7 @@ async function start() {
   $("#person").onclick = () => add(["person", frames[step].entities[0].person_id === "mira" ? "rowan" : "mira"]);
   $("#body").onclick = () => add(["body", frames[step].entities[0].body_id === "lab" ? "speaker" : "lab"]);
   $("#clear").onclick = () => load("custom", [], 0);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) interrupt(); });
 
   let restore;
   try { restore = JSON.parse(localStorage.getItem(key)); } catch { saved = false; }
@@ -452,7 +478,7 @@ async function start() {
     step = restore.step;
   }
   events = preset === "custom" ? custom : presets[preset];
-  $("#metric").value = ({social:"confidence", promise:"excitement"})[preset] || "auto";
+  $("#metric").value = metricFor(preset);
   $("#loading").hidden = true;
   $("#studio").hidden = false;
   await load(preset, events, step);

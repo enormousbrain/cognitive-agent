@@ -173,7 +173,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
 
   // One phrase at a time. A cancellation samples the audio clock synchronously
   // so unplayed words never enter the conversation history.
-  function speak(phrase, delivery, signal, onProgress) {
+  function speak(phrase, delivery, signal, onProgress, browserPitch = 1) {
     stop();
     return new Promise((resolve, reject) => {
       if (signal.aborted) return reject(aborted());
@@ -224,7 +224,8 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
           utterance = new env.SpeechSynthesisUtterance(phrase);
           utterance.voice = browserVoice;
           utterance.rate = speed;
-          utterance.pitch = ({curious: 1.1, excited: 1.2, warm: .95, cautious: .9})[delivery] || 1;
+          const pitch = ({curious: 1.1, excited: 1.2, warm: .95, cautious: .9})[delivery] || 1;
+          utterance.pitch = Math.max(.1, Math.min(2, browserPitch * pitch));
           // Boundary points are starts. The previous word is the last safe one.
           utterance.onboundary = e => {
             if (Number.isInteger(e.charIndex) && e.charIndex > 0 && e.charIndex < phrase.length) {
