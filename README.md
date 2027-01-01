@@ -1,1 +1,71 @@
-# cognitive-agent
+# Cognitive Agent
+
+A model-independent runtime for persistent AI entities.
+
+The entity is not its language model, conversation, device, voice, or UI. It is a durable identity and evolving cognitive state that can be instantiated, attached to different embodiments, and resumed across sessions. Language models are replaceable faculties used when useful, not the clock or source of authority for the entity.
+
+## Core mechanisms
+
+- Identity, principles, capabilities and permissions.
+- Persistent goals and drives; curiosity is a first-class intrinsic drive.
+- Bounded emotional variables, inertia, decay and two-way coupling with goal priorities.
+- Evidence-weighted beliefs, provenance, uncertainty, contradictions and knowledge value.
+- Anticipation of future outcomes, temporal expectations and prediction error.
+- Episodic memory, perceptions, attention, relationships and action selection.
+- A deterministic, observable state update loop and explicit embodiment adapters.
+
+An event changes beliefs, drives and emotions; these change goal priorities; selected actions produce observations; observations revise expectations. This feedback loop should remain testable without an LLM.
+
+```mermaid
+flowchart LR
+  P[Perception / event] --> B[Evidence and beliefs]
+  B --> C[Curiosity and information value]
+  B --> A[Anticipation]
+  A --> E[Emotional state]
+  C --> E
+  C --> G[Goal arbitration]
+  E --> G
+  G --> X[Authorized action]
+  X --> P
+  G --> E
+  I[Principles and permissions] --> G
+  T[Clock] --> A
+  T --> E
+```
+
+## Intended developer interface
+
+Conceptual future service API (the Python reference is below):
+
+```ts
+const entity = await runtime.loadOrCreate({ id, profile });
+await entity.ingest(observation);
+await entity.advanceTo(clock.now());
+const state = await entity.snapshot();
+const proposal = await entity.proposeAction();
+await runtime.authorizeAndDispatch(proposal, authorizedAdapter);
+```
+
+A browser, voice client, or robot can attach as a session to the same authorized entity ID. Each entity has independent state. A device change is an attachment/handoff, not a new identity or an automatic permission transfer.
+
+## Design and development
+
+- [Runtime architecture](docs/architecture.md): state contracts, causal loop, epistemic model, emotional dynamics, continuity and safety.
+- [Implementation roadmap](docs/roadmap.md): extraction strategy, initial milestones, cognitive laboratory and acceptance experiments.
+
+**Status:** runnable offline Python reference core; service integration is still a proposal. No production changes.
+
+## Run the reference core
+
+Python 3.11+; no third-party packages, credentials, model or network required.
+
+```sh
+python -m cognitive_agent
+python -m unittest discover -s tests -v
+```
+
+The demo creates a disposable local entity, supplies synthetic corroboration,
+shows how curiosity changes its goal recommendation, and reopens its SQLite
+snapshot. [Reference implementation notes](docs/reference-core.md) describe the
+actual API, storage contract, test results and limitations.
+
