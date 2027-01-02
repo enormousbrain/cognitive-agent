@@ -97,6 +97,7 @@ RESOLUTION = re.compile(
 WHEN = re.compile(
     r" (?:tomorrow|tonight|today|later|soon|(?:this|next) (?:weekend|week|morning|evening)|"
     r"on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b.*$", re.I)
+WITHDRAW = re.compile(r"^(?:please )?(?:forget\b|(?:do not|don't|never) (?:remember|mention|bring up)\b)", re.I)
 
 
 def _project(text):
@@ -118,7 +119,7 @@ def _project(text):
                 or obj.casefold() in {"that", "this", "something", "again", "later"}):
             continue
         obj = re.sub(r"\b(?:my|our)\b", "your", obj, flags=re.I)
-        key = interpret(text, None)[1]
+        key = interpret(clause, None)[1]
         key = key if key in TOPICS else "making"
         if verb.endswith("ing"):
             question = f"You mentioned {verb} {obj}. How’s that going?"
@@ -201,13 +202,52 @@ def edit(memory, id, text):
     return _trim(result)
 
 
-def history(memory):
-    return [(item["message"], item["reply"]) for item in validate(memory)["entries"][-MAX_HISTORY:]]
+def erase(memory, source):
+    """Remove a retained source and its dependent output, even after rollover."""
+    result = validate(memory)
+    if any(item["id"] == source for item in result["entries"]):
+        return edit(result, source, None)
+    # The ledger can outlive its journal source. Later assistant turns could
+    # still quote it. Retain the person's other words and their original IDs.
+    result["entries"] = [
+        item if int(item["id"]) < int(source) else dict(item, reply="")
+        for item in result["entries"] if int(item["id"]) < int(source) or item["message"] is not None
+    ]
+    return validate(result)
+
+
+def _local_response(item):
+    return (item["message"] is None or _probe(item["message"]) is not None
+            or interpret(item["message"], None)[0] == "interests")
+
+
+def discard_recalls(memory):
+    """When opting out, also remove local answers that may quote retained text."""
+    result = validate(memory)
+    result["entries"] = [dict(item, reply="") if _local_response(item) else item
+                         for item in result["entries"] if item["message"] is not None]
+    return result
+
+
+def history(memory, *, shared=False):
+    entries = validate(memory)["entries"][-MAX_HISTORY:]
+    # An initiative or private recall probe can repeat an old, retained
+    # detail. Exclude both even after the source or its ledger disappears.
+    turns = []
+    for item in entries:
+        if shared:
+            if _local_response(item):
+                continue
+            if WITHDRAW.match(" ".join(item["message"].replace("’", "'").split())):
+                turns.clear()
+                continue
+        turns.append((item["message"], item["reply"]))
+    return turns
 
 
 # These are observations about this relationship, never proof of identity.
-# Extract from the editable journal on demand so a correction, deletion or
-# expired entry cannot leave an independent copy of the old detail behind.
+# Prefer the editable journal. An opt-in retained memory may fill gaps after
+# rollover. Explicit corrections and withdrawals in the journal take priority.
 INTRO = re.compile(
     r"^(?:(?:hello|hi|hey)[, ]+)?(?:please call me|call me|my name is|my name's) "
     r"(?P<name>[^\W\d_]+(?:['’-][^\W\d_]+)*(?: [^\W\d_]+(?:['’-][^\W\d_]+)*){0,2}?)"
@@ -227,20 +267,31 @@ PERSON_PROBE = re.compile(
     r"what do you remember(?: about me)?|what do you know about me)")
 
 
-def recognition(memory):
+def preferred_name(value):
+    """Exclude non-names such as 'Call me tomorrow' from both memory paths."""
+    if len(value) <= 40 and not re.search(
+            r"\b(?:a|an|the|if|when|later|once|tomorrow|back|after|at|on|not|please|maybe|now)\b",
+            value, re.I):
+        return value
+
+
+def recognition(memory, *, fallback=None):
     """Return a preferred name and one source-grounded, user-authored detail."""
-    name = note = experience = None
+    name = fallback["name"] if fallback else None
+    experience = fallback["experience"] if fallback else None
+    note = None
     for item in validate(memory)["entries"]:
-        if not item["message"] or item["cut"]:
+        if not item["message"]:
             continue
         text = " ".join(item["message"].split())
         normalized = text.replace("’", "'")
-        if re.match(r"(?:please )?(?:forget|(?:don't|do not|never) (?:remember|mention))\b",
-                    normalized, re.I):
+        if WITHDRAW.match(normalized):
             name = note = experience = None
             continue
         if re.search(r"\b(?:don't|do not|stop|never) call(?:ing)? me\b", normalized, re.I):
             name = None
+            continue
+        if item["cut"]:
             continue
         intro = INTRO.match(normalized)
         # Remove the explicit naming cue before checking for sensitive
@@ -248,11 +299,7 @@ def recognition(memory):
         if "?" in text or requests_quiet(text) or PRIVATE.search(INTRO.sub(r"\g<name> ", normalized)):
             continue
         if intro:
-            preferred = text[slice(*intro.span("name"))]
-            if len(preferred) <= 40 and not re.search(
-                    r"\b(?:a|an|the|if|when|later|once|tomorrow|back|after|at|on|not|please|maybe|now)\b",
-                    preferred, re.I):
-                name = preferred
+            name = preferred_name(text[slice(*intro.span("name"))]) or name
             text = text[intro.end():]
         for clause in re.split(r"[.!;] +", text.rstrip(".!;")):
             explicit = NOTE.match(clause)
@@ -267,13 +314,23 @@ def recognition(memory):
     return {"name": name, "experience": note or experience}
 
 
-def recall_reply(memory, message):
-    """Answer a narrow personal probe here, including when there is no evidence."""
+def _probe(message):
     query = " ".join(_text(message).casefold().replace("’", "'").split()).rstrip("?.!")
-    ask_name, ask_detail = NAME_PROBE.fullmatch(query), DETAIL_PROBE.fullmatch(query)
-    if not (ask_name or ask_detail or PERSON_PROBE.fullmatch(query)):
+    if NAME_PROBE.fullmatch(query):
+        return "name"
+    if DETAIL_PROBE.fullmatch(query):
+        return "experience"
+    if PERSON_PROBE.fullmatch(query):
+        return "both"
+
+
+def recall_reply(memory, message, *, fallback=None):
+    """Answer a narrow personal probe here, including when there is no evidence."""
+    target = _probe(message)
+    if not target:
         return None
-    known = recognition(memory)
+    ask_name, ask_detail = target == "name", target == "experience"
+    known = recognition(memory, fallback=fallback)
     if ask_name and not known["name"]:
         return "I don't have a name for you here yet. What should I call you?"
     if ask_detail and not known["experience"]:
@@ -337,9 +394,12 @@ def _confidence(turns):
                      PRESETS["balanced"]["confidence"])["confidence"]
 
 
-def inspect(memory, now, *, profile=None):
+def inspect(memory, now, *, profile=None, retention=None):
     saved = validate(memory)
     lumen, turns, projects = _replay(saved, now, profile)
+    if retention is not None:
+        from . import retention as policy
+        lumen = policy.reflect(retention, now, lumen)
     pending = {key for key, _ in projects}
     entries = [{**{k: item[k] for k in ("id", "at", "message", "reply", "cut")},
                 "open": item["id"] in pending} for item in saved["entries"]]
@@ -347,7 +407,7 @@ def inspect(memory, now, *, profile=None):
             "quiet": saved["quiet"]}
 
 
-def decide_return(memory, now, quiet, *, profile=None):
+def decide_return(memory, now, quiet, *, profile=None, retention=None):
     """Only a private, foreground return can call this policy. No dispatch here."""
     _require(type(quiet) is int and 0 <= quiet <= 60)
     saved = validate(memory)
@@ -362,19 +422,26 @@ def decide_return(memory, now, quiet, *, profile=None):
     away = now - saved["entries"][-1]["at"]
     if not MIN_AWAY <= away <= MAX_AWAY:
         return dict(hold, reason="Outside the return window.")
-    if not projects:
-        return hold
+    proposals = []
+    if retention is not None:
+        from . import retention as policy
+        # A shared source gets one vote even while still in both stores.
+        # A consumed long-term project cannot get a second chance here.
+        projects = [(key, project) for key, project in projects if not policy.has_source(retention, key)]
+        candidate = policy.decide(retention, now, lumen, turns, traits, quiet)
+        if candidate is not None:
+            proposals.append(candidate)
     # Prior reactions have already been folded into confidence. Keep the
     # last exchange for interruption and timing gates. Compare eligible
     # projects by current score, breaking equal scores in favor of recency.
-    proposals = []
     for _, project in reversed(projects):
         decision = decide(lumen, turns[-1:], traits, quiet, recall=project, project=True)
         decision.pop("candidate")
         proposals.append(decision)
-    return max(proposals, key=lambda d: d["score"])
+    return max(proposals, key=lambda d: d["score"], default=hold)
 
 
-def can_check(memory, now, *, profile=None):
+def can_check(memory, now, *, profile=None, retention=None):
     """A return can warrant deliberation even if Lumen later chooses silence."""
-    return decide_return(memory, now, 0, profile=profile)["action"] in ("wait", "reflect", "speak")
+    decision = decide_return(memory, now, 0, profile=profile, retention=retention)
+    return decision["action"] in ("wait", "reflect", "speak")
