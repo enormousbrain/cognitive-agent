@@ -89,12 +89,40 @@ function renderMcp() {
 }
 $('client').onchange = renderMcp;
 
-function integrations() {
-  if (cloud) {
-    $('access').hidden = true;
-    return;
+function reveal(token) {
+  if (document.hidden) return warning('Key issued while hidden. Rotate the key before use.');
+  $('copy').textContent = 'Copy';
+  $('token').textContent = token;
+  $('secret').hidden = false;
+}
+
+function cloudKey(row,key) {
+  const options = key.revoked ? ['rotate','forget'] : ['rotate','revoke'];
+  for (const action of options) {
+    const control = document.createElement('button');
+    control.textContent = action === 'forget' ? 'Erase' : action === 'revoke' ? 'Revoke' :
+      key.revoked ? 'Reactivate' : 'Rotate';
+    if (action !== 'rotate') control.className = 'danger';
+    control.onclick = () => {
+      const question = {
+        rotate:'Issue a new key for the same relationships? Old credentials and sessions will stop working.',
+        revoke:'Disable this key and its sessions? Conversations will remain available for reactivation.',
+        forget:'Permanently erase this integration and all of its relationships and memories?'
+      };
+      if (!confirm(question[action])) return;
+      task(async () => {
+        hideKey();
+        const result = await post({action,...scope(),key_id:key.id});
+        if (action === 'rotate') reveal(result.token);
+        await refreshKeys();
+      });
+    };
+    row.append(control);
   }
-  renderMcp();
+}
+
+function integrations() {
+  if (!cloud) renderMcp();
   $('access').hidden = meta.hosted;
   $('pilot').hidden = !meta.hosted;
   if (meta.hosted) return;
@@ -107,11 +135,26 @@ function integrations() {
     '# print(client.turn("Hello")["reply"])', 'PY'
   ].join('\n');
   $('endpoint').textContent = location.origin + '/v1/entities/' + current.id;
+  if (cloud) {
+    const url = 'https://enormousbrain.com/entities/v1/' + current.id;
+    $('key-intro').textContent = 'Create one key per integration. For multiple people, mint a session with a distinct opaque subject for each person. Rotation and revocation preserve their separate histories.';
+    $('quickstart').textContent = 'Your endpoint';
+    $('key-help').textContent = 'Use a backend secret manager for EB_API_KEY. Never put the key in a web page or a mobile app.';
+    $('sample').textContent = 'curl "' + url + '" -H "Authorization: Bearer $EB_API_KEY"';
+    $('endpoint').textContent = 'POST ' + url + '/turns · Read + talk';
+  }
   for (const key of current.keys) {
     const row = document.createElement('div'), label = document.createElement('span');
     row.className = 'row key';
     label.textContent = key.label + ' · ' + (key.scope === 'talk' ? 'read + talk' : 'read') +
       ' · ' + key.used + ' turns';
+    if (cloud) {
+      label.textContent += ' in 24h' + (key.revoked ? ' · Revoked' : '');
+      row.append(label);
+      cloudKey(row,key);
+      $('keys').append(row);
+      continue;
+    }
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke';
     revoke.className = 'danger';
@@ -140,11 +183,7 @@ $('issue').onsubmit = event => {
     hideKey();
     const answer = await post({action:'issue',...scope(),label:$('grant').value,scope:$('scope').value});
     $('issue').reset();
-    $('copy').textContent = 'Copy';
-    if (!document.hidden) {
-      $('token').textContent = answer.token;
-      $('secret').hidden = false;
-    } else warning('Key issued while hidden. Revoke it and issue a new one.');
+    reveal(answer.token);
     await refreshKeys();
   });
 };
