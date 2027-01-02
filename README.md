@@ -12,6 +12,8 @@ Use [the v1 API and Python SDK](docs/api.md) with a scoped key. The [API-only ho
 
 [Connect a local coding assistant](docs/mcp.md) using the optional read-first MCP server. Client setup and runnable integrations are in [examples/mcp](examples/mcp).
 
+Try [Lil-Bot](docs/lil-bot.md) in the playground, open the [display simulator](http://127.0.0.1:8765/lilbot), or connect the Python bridge to a dedicated display.
+
 ## Core mechanisms
 
 - Identity, principles, capabilities and permissions.

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1016">
+<title>Lil-Bot · Display simulator</title>
+<link rel="stylesheet" href="/bot.css">
+<script type="module" src="/bot.mjs"></script>
+</head>
+<body>
+<header>
+  <a href="/entities"><span aria-hidden="true">←</span> Developer console</a>
+  <span class="badge">Simulator only</span>
+</header>
+<main>
+  <h1>Lil-Bot</h1>
+  <p>Try Sol’s replies on a 128 × 64 display. Only the expression reaches the face.</p>
+  <div class="layout">
+    <section class="bench" aria-label="Simulated face">
+      <div class="cap"><span>OLED • 01</span><span>SH1106</span></div>
+      <div class="desk">
+        <div class="case">
+          <i></i><i></i><i></i><i></i>
+          <div class="glass">
+            <canvas id="eyes" width="128" height="64" role="img" aria-label="Lil-Bot’s eyes"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><strong id="state" role="status"></strong><span id="clock"></span></div>
+      <progress id="life" max="2400" value="0" aria-label="Time until rest"></progress>
+    </section>
+    <section class="panel" aria-label="Preview controls">
+      <h2>Try a delivery</h2>
+      <div id="poses" role="group" aria-label="Synthetic examples"></div>
+      <div class="text" aria-live="polite">
+        <small id="context" hidden></small>
+        <h3>You</h3>
+        <p id="message"></p>
+        <h3>Sol</h3>
+        <p id="reply"></p>
+      </div>
+      <div class="controls">
+        <button id="play" class="primary" type="button">Play expression</button>
+        <button id="stop" type="button">Stop</button>
+      </div>
+    </section>
+  </div>
+  <details>
+    <summary>What goes over USB?</summary>
+    <code id="wire"></code>
+    <p>This example uses a one-time display request and a single pose number. The device returns to rest after 2.4 seconds without a fresh pose. The text, model settings and API key stay off the board.</p>
+    <p>These five examples come from the offline cognitive kernel. This simulator sends no device commands, makes no model calls and reads no account data.</p>
+  </details>
+  <noscript>This simulator needs JavaScript to play expressions.</noscript>
+</main>
+</body>
+</html>

@@ -339,6 +339,13 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
+        displays = {"/lilbot": ("simulator.html", "text/html"), "/bot.css": ("bot.css", "text/css"),
+                    "/bot.mjs": ("bot.mjs", "application/javascript")}
+        if self.path in displays:
+            name, mime = displays[self.path]
+            source = WEB.parents[1] / "examples" / "lilbot" / name
+            self.send_content(200, source.read_bytes(), mime + "; charset=utf-8")
+            return
         assets = {"/entities": ("entities.html", "text/html"),
                   "/entities.css": ("entities.css", "text/css"),
                   "/entities.mjs": ("entities.mjs", "application/javascript"),

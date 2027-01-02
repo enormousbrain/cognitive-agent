@@ -7,6 +7,11 @@ const voices = ['Text','System','Velvet','Moth','Giant','Goblin','Ghost','Androi
 const colors = ['#86e9ce','#ffba81','#bea6ff','#9dd6ff'];
 let meta, current, busy = false, creating = false, audio, speaking, mic = false;
 const records = new Map();
+let face;
+if ($('face').getContext) {
+  import('./bot.mjs').then(({attachFace}) => { face = attachFace($('face')); })
+    .catch(() => { $('face').hidden = true; });
+}
 const label = id => meta.models.find(x => x.label === id)?.name || id;
 const dot = id => colors[Array.from(records.keys()).indexOf(id) % colors.length] || colors[0];
 const warning = message => $('error').textContent = message;
@@ -45,6 +50,7 @@ function hideKey() {
 }
 
 function stop() {
+  face?.rest();
   hideKey();
   speaking?.abort();
   audio?.close();
@@ -384,6 +390,7 @@ $('chat').onsubmit = async event => {
     } finally { chat(); }
   });
   if (!result || controller.signal.aborted) return;
+  face?.show(result.delivery);
   $('message').focus();
   if (!prepared) return;
   try {
