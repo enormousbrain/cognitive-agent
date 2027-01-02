@@ -25,7 +25,7 @@ confidence, recurring interests, direct recall and initiative threshold.
 | Different histories, three days | Sol asks about wider feet. Nova asks about the new rhythm. |
 | Swap histories | The questions swap while names and model assignments stay put. |
 | Same history | Both choose robotics and reach identical scores. |
-| Nova has unrelated interests, five days | Both remember the robot. Sol asks about it. Nova keeps the question private. Compare with day three. |
+| Nova builds kites, five days | Both remember the robot. Sol asks about it. Nova keeps the question private. Compare with day three. |
 | Ask for quiet | Both keep the experience and refrain from asking. |
 | Eight days away | Direct recall still works after the return window closes. |
 

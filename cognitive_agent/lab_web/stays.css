@@ -57,7 +57,7 @@
 .s-metrics span { font-size:13px; color:var(--muted) }
 .s-metrics strong { display:block; font:15px var(--mono); color:var(--ink); margin:2px 0 8px }
 .s-metrics .track { height:4px }
-.s-metrics div:last-child i { background:#a5b5ca }
+.s-metrics > div:last-child i { background:#a5b5ca }
 .s-inspect { border-top:1px solid var(--stroke) }
 .s-inspect[open] { padding-bottom:10px }
 #stays-pair .s-terms { font:12px/1.6 var(--mono); color:var(--muted) }
