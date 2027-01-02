@@ -1,6 +1,6 @@
 import {createAudio} from './lumen-audio.mjs';
 import {audition, decision as voiceDecision, describe, evidence, original, plan, sample} from './voice-development.mjs';
-import {setupChoices, restoreChoices, renderStudio, clearStudio, selected, settings, creation, resetForm}
+import {setupChoices, restoreChoices, renderStudio, renderRetention, clearStudio, selected, settings, creation, resetForm}
   from './registry.mjs';
 
 // One opportunity per private attachment. The trial clock never runs here.
@@ -216,6 +216,8 @@ function update(state, redraw = false) {
   session.entity = selected(state.studio);
   const name = session.entity.name;
   renderStudio(state.studio, target => changeStudio('select', target));
+  session.retaining = !!state.retention?.enabled;
+  renderRetention(state.retention, source => edit('erase', {source}));
   session.voice = state.voice;
   showVoice(state.voice);
   showView(state.view);
@@ -232,7 +234,8 @@ function update(state, redraw = false) {
     const date = new Date(at * 1000).toLocaleString([], {
       month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
     });
-    card.append(node('small', date + (open ? ' · Unfinished' : input === null ? ' · Follow-up' : ''), open ? 'open' : ''));
+    card.append(node('small', '#' + entry.id + ' · ' + date +
+      (open ? ' · Unfinished' : input === null ? ' · Follow-up' : ''), open ? 'open' : ''));
     if (input !== null) card.append(node('p', input));
     if (reply) card.append(node('p', reply + (cut ? ' …' : '')));
     if (input !== null) {
@@ -246,7 +249,7 @@ function update(state, redraw = false) {
     $('entries').prepend(card);
   }
   $('empty').hidden = !!$('log').childElementCount;
-  $('forget').hidden = !state.entries.length;
+  $('forget').hidden = !state.entries.length && !state.retention?.memories?.length;
   receipt(name + ' · ' + state.entries.length + ' saved · Revision ' + state.revision);
   controls();
 }
@@ -266,7 +269,7 @@ function controls() {
   $('mic').setAttribute('aria-label', $('mic').title);
   $('service').disabled = listening || requesting || busy;
   for (const key of ['sound','voice','speed','model','history']) $(key).disabled = busy;
-  for (const button of document.querySelectorAll('#entries button,#forget,#new-entity,#roster button,#remove,#probe'))
+  for (const button of document.querySelectorAll('#entries button,#retention button,#forget,#new-entity,#roster button,#remove,#probe'))
     button.disabled = busy;
   for (const id of ['mic','send','message']) $(id).disabled = !!(editing || session?.changing);
   const remote = config.models.find(m => m.label === $('model').value)?.remote;
@@ -500,7 +503,7 @@ function restoreEntity(state, {attach = false, configure = false} = {}) {
   if (!configure) {
     $('message').value = '';
     $('draft').textContent = $('renderer').textContent = '';
-    $('voice-details').open = $('profile').open = false;
+    $('voice-details').open = $('profile').open = $('kept').open = false;
     $('options').hidden = true;
     $('settings').setAttribute('aria-expanded','false');
   }
@@ -564,6 +567,41 @@ async function changeStudio(action, payload) {
   }
 }
 
+function editPrompt(kind, name, entry) {
+  const cleanup = 'This resets the learned voice and removes replies from this point on. Later messages from you stay saved.';
+  switch (kind) {
+    case 'enable':
+      return ['Enable long-term memory for ' + name + '?',
+        'This entity may keep excerpts from new exchanges on your account across devices. Up to six memories share space with recent messages, so older turns can roll off sooner. Older previews cannot open your account while this is on. You choose separately whether to allow a follow-up when you return.',
+        'Enable'];
+    case 'disable':
+      return ['Turn off long-term memory for ' + name + '?',
+        'This erases retained memories, recall answers and follow-ups for this entity across devices. Recent messages from you stay in the journal. Use Forget all to clear the whole conversation.',
+        'Turn off and erase'];
+    case 'erase':
+      return ['Forget exchange #' + entry.source + '?',
+        'This removes the source exchange and any memories it contributed across devices. ' + cleanup,
+        'Forget'];
+    case 'remove':
+      return ['Delete ' + name + '?',
+        'This permanently deletes this entity, its conversation, retained memories, preferences and learned voice on all devices. Other entities stay intact.',
+        'Delete entity'];
+    case 'voice':
+      return ['Reset the voice for ' + name + '?',
+        'Delete all voice measurements and preferences across your devices and pause learning here. Your conversation stays saved.',
+        'Reset voice'];
+    case 'correct':
+    case 'forget':
+      return [kind === 'correct' ? 'Correct your message' : 'Forget this exchange?',
+        'This clears memories derived from this exchange. ' + cleanup + ' You cannot undo this.',
+        kind === 'correct' ? 'Save correction' : 'Forget'];
+    case 'all':
+      return ['Forget all exchanges with ' + name + '?',
+        'This clears the conversation, retained memories, learned voice and relationship history for this entity on all devices. The entity and settings, including your long-term memory choice, stay saved.',
+        'Forget'];
+  }
+}
+
 function edit(kind, entry) {
   if (editing || active || !session || session.writing) return;
   endPreview();
@@ -571,21 +609,13 @@ function edit(kind, entry) {
   audio.stopMic();
   editing = {kind, entry};
   const correct = kind === 'correct';
-  const name = session.entity.name;
-  $('edit-title').textContent = kind === 'remove' ? 'Delete ' + name + '?' :
-    kind === 'voice' ? 'Reset the voice for ' + name + '?' : correct ? 'Correct your message' :
-    entry ? 'Forget this exchange?' : 'Forget all exchanges with ' + name + '?';
-  $('edit-note').textContent = kind === 'remove' ?
-    'This permanently deletes this entity, its conversation, preferences and learned voice on all devices. Other entities stay intact.' : kind === 'voice'
-    ? 'Delete all voice measurements and preferences across your devices and pause learning here. Your conversation stays saved.'
-    : entry
-      ? 'This resets the learned voice and removes all replies from this point on. Your later messages stay saved. You cannot undo this.'
-      : 'This clears the conversation, learned voice and relationship history for this entity on all devices. The entity and its settings stay saved.';
+  const [title, note, confirm] = editPrompt(kind, session.entity.name, entry);
+  $('edit-title').textContent = title;
+  $('edit-note').textContent = note;
   $('correction').hidden = !correct;
   $('correction').value = correct ? entry.message : '';
-  $('confirm').textContent = kind === 'remove' ? 'Delete entity' :
-    correct ? 'Save correction' : kind === 'voice' ? 'Reset voice' : 'Forget';
-  $('confirm').classList.toggle('erase', !correct);
+  $('confirm').textContent = confirm;
+  $('confirm').classList.toggle('erase', !correct && kind !== 'enable');
   $('editor').showModal();
   controls();
 }
@@ -613,16 +643,26 @@ async function saveEdit(event) {
   try {
     await s.pending;
     if (session !== s) return;
-    const state = await (kind === 'remove' ? client.remove() :
-      kind === 'voice' ? client.resetVoice() : entry ? client.edit(entry.id, text) : client.forget());
+    let state;
+    switch (kind) {
+      case 'enable':
+      case 'disable': state = await client.retain(kind === 'enable'); break;
+      case 'erase': state = await client.erase(entry.source); break;
+      case 'remove': state = await client.remove(); break;
+      case 'voice': state = await client.resetVoice(); break;
+      case 'all': state = await client.forget(); break;
+      default: state = await client.edit(entry.id, text);
+    }
     if (session !== s) return;
-    $('learning').checked = false;
-    audio.stopObservation();
-    s.skipped = '';
-    $('voice-details').open = false;
     s.writing = false;
     clearEdit();
-    restoreEntity(state);
+    if (kind === 'enable' || kind === 'disable') {
+      update(state, true);
+    } else {
+      $('learning').checked = false;
+      audio.stopObservation();
+      restoreEntity(state);
+    }
     decision('Quiet', 'Memory updated. No follow-up will start during this visit.');
     warn('');
   } catch (err) {
@@ -786,6 +826,7 @@ function bind() {
     changeStudio('create', creation());
   };
   $('remove').onclick = () => edit('remove');
+  $('retain').onclick = () => edit(session?.retaining ? 'disable' : 'enable');
   $('probe').onclick = () => {
     if ($('message').value) { $('message').focus(); return; }
     send('Do you remember me?');

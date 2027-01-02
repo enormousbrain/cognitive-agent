@@ -159,6 +159,8 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
       voice: message && !cut && reply?.trim() ? voice : undefined}),
     check: quiet => owned('check', {quiet}),
     edit: (id, text) => owned('edit', {id, text}),
+    retain: enabled => owned('retain', {enabled}),
+    erase: source => owned('erase', {source}),
     resetVoice: () => owned('reset_voice', {}),
     forget: () => owned('forget', {})
   };

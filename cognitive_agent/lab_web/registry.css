@@ -29,6 +29,18 @@
 #shared strong { color:var(--glow) }
 #identifier { display:block; margin:5px 0 0; color:var(--muted); font-size:12px }
 #remove { color:#ffb392 }
+#retention { overflow-wrap:anywhere }
+#retain { padding:5px 12px; color:var(--glow) }
+#retention a { display:inline-block; color:var(--mint); font-size:13px; margin-top:10px }
+#retention a:hover { text-decoration:underline }
+#kept summary { background:var(--tint); color:var(--glow) }
+#themes:not(:empty) { margin:14px 0 }
+#themes small,#memories small { margin:3px 0; font-variant-numeric:tabular-nums }
+#memories article { background:#0b131d; border-radius:12px; padding:12px 14px; margin-top:10px }
+#memories .kind { margin-top:10px; color:#c7b1ff }
+#memories p { padding:0; margin:7px 0 10px; color:#c3d3e1 }
+#memories .scope { color:var(--glow); margin-top:9px }
+#memories button { color:#ffb392; margin:6px 0 0 -3px }
 #creator { max-width:min(445px,94vw); width:100%; background:#121c28; padding:25px; border:1px solid #34435a; border-radius:20px; color:var(--ink); max-height:93dvh }
 #creator::backdrop { background:#060b13c9 }
 #create-form { display:grid; gap:14px; margin:0; padding:0; border:none; background:none }
