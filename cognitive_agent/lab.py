@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import continuity_store, rehearsal, social_store, stays, studio, study_api, talk
+from . import continuity_store, developers, rehearsal, social_store, stays, studio, study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -274,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
     faculties = {"mock": MockFaculty()}
     model_lock = threading.Lock()
     organism_web = None
+    developer_path = developers.DEFAULT
     study_path = Path.home() / ".cognitive-agent" / "study.sqlite3"
 
     def study_store(self):
@@ -282,7 +283,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def valid_host(self):
         port = self.server.server_port
-        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        return len(self.headers.get_all("Host", [])) == 1 and self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def send_json(self, status, value):
         self.send_content(status, json.dumps(value, allow_nan=False).encode(), "application/json")
@@ -296,9 +297,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/studio":
             self.send_header("Permissions-Policy", "microphone=()")
         # A dedicated module worker has its own policy when compiling Chimera.
-        wasm = self.path in ("/talk", "/private", "/studio", "/rehearsal-worker.mjs")
+        wasm = self.path in ("/talk", "/private", "/entities", "/studio", "/rehearsal-worker.mjs")
         extra = " 'wasm-unsafe-eval'" if wasm else ""
-        worker = "worker-src 'self'; " if self.path in ("/studio", "/private") else ""
+        worker = "worker-src 'self'; " if self.path in ("/studio", "/private", "/entities") else ""
         # The live analysis worker imports only local modules. It has no
         # reason to make requests with the samples it receives.
         connect = "'none'" if self.path == "/voice-analysis.mjs" else "'self'"
@@ -333,7 +334,12 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
                 self.send_json(503, {"error": "Cannot read checkpoints. Check the --study-db path."})
             return
-        assets = {"/private": ("private.html", "text/html"),
+        assets = {"/entities": ("entities.html", "text/html"),
+                  "/entities.css": ("entities.css", "text/css"),
+                  "/entities.mjs": ("entities.mjs", "application/javascript"),
+                  "/attunement.css": ("attunement.css", "text/css"),
+                  "/attunement.mjs": ("attunement.mjs", "application/javascript"),
+                  "/private": ("private.html", "text/html"),
                   "/private.css": ("private.css", "text/css"),
                   "/private.mjs": ("private.mjs", "application/javascript"),
                   "/private-client.mjs": ("private-client.mjs", "application/javascript"),
@@ -388,6 +394,25 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
+        if self.path == "/api/console":
+            if (self.headers.get_all("Origin") != [f"http://{self.headers.get('Host')}"]
+                    or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                    or "Transfer-Encoding" in self.headers
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                    or len(self.headers.get_all("Content-Type", [])) != 1):
+                return self.send_json(403, {"error": "Local console only"})
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= MAX_BYTES or self.headers.get_content_type() != "application/json":
+                    raise ValueError
+                result = developers.console(self.developer_path, self.faculties, json.loads(self.rfile.read(size)))
+                return self.send_json(200, result)
+            except developers.Problem as problem:
+                return self.send_json(problem.status, {"error": problem.code})
+            except (ValueError, KeyError, TypeError, OverflowError, RecursionError, sqlite3.ProgrammingError):
+                return self.send_json(400, {"error": "Invalid request or unavailable model"})
+            except (OSError, sqlite3.Error):
+                return self.send_json(503, {"error": "Check the developer database path"})
         if self.path not in ("/api/evaluate", "/api/converse", "/api/study", "/api/lumen",
                              "/api/social-memory", "/api/continuity-memory"):
             self.send_error(404)
@@ -448,6 +473,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--model-config", help="Local JSON model configuration; defaults to offline mock only")
+    parser.add_argument("--developer-db", type=Path, default=Handler.developer_path,
+                        help="SQLite file for the local developer console")
     parser.add_argument("--study-db", type=Path, default=Handler.study_path,
                         help="SQLite file for local checkpoints and experiment memory")
     parser.add_argument("--organism-web", type=Path,
@@ -464,6 +491,7 @@ def main():
     class ConfiguredHandler(Handler):
         pass
     ConfiguredHandler.faculties = faculties
+    ConfiguredHandler.developer_path = args.developer_db
     ConfiguredHandler.study_path = args.study_db
     ConfiguredHandler.organism_web = args.organism_web
     with ThreadingHTTPServer(("127.0.0.1", args.port), ConfiguredHandler) as server:

@@ -1,6 +1,7 @@
 import {createAudio} from './lumen-audio.mjs';
+import {attune, example, utteranceMeter} from './attunement.mjs';
 import {audition, decision as voiceDecision, describe, evidence, original, plan, sample} from './voice-development.mjs';
-import {setupChoices, restoreChoices, renderStudio, renderRetention, clearStudio, selected, settings, creation, resetForm}
+import {setupChoices, restoreChoices, renderStudio, renderRetention, clearStudio, selected, settings, creation, resetForm, portableProfile}
   from './registry.mjs';
 
 // One opportunity per private attachment. The trial clock never runs here.
@@ -140,16 +141,48 @@ function endPreview() {
   if (session) controls();
 }
 
-async function hear(button, recipe) {
+function clearTone() {
+  $('tone-delivery').textContent = $('tone-change').textContent = '';
+}
+
+function resetAttunement() {
+  $('attune').checked = false;
+  clearTone();
+  if (active?.cue !== undefined) {
+    active.cue = undefined;
+    if (active.base) {
+      active.delivery = active.base.delivery;
+      showView(active.base);
+    }
+  }
+}
+
+function reportTone(base, cue, demo = false) {
+  const view = attune(base, cue);
+  const change = key => pct(base.signals[key]) + ' → ' + pct(view.signals[key]);
+  $('tone-delivery').textContent = (demo ? 'Example' : 'Mic reply') + ' · ' + base.delivery + ' → ' + view.delivery;
+  $('tone-change').textContent = (cue
+    ? 'Pitch cue ' + pct(cue.movement) + ' · Pause cue ' + pct(cue.pause)
+    : 'No clear change') + '\nCuriosity ' + change('curiosity') + ' · Excitement ' + change('excitement');
+  return view;
+}
+
+async function hear(button, recipe, demo) {
   const same = preview?.button === button;
   endPreview();
-  if (same || !session || !config.instrument || active || editing || listening || requesting || session.writing) return;
+  if (same || !session || active || editing || listening || requesting || session.writing) return;
   disarm();
+  const view = demo && reportTone(session.view, example(demo), true);
+  if (demo ? !$('sound').checked : !config.instrument) return;
   const current = preview = new AbortController();
   current.button = button;
   controls();
   try {
-    await audition(audio, recipe, current.signal);
+    if (demo) {
+      await audio.prepare(recipe.preset, recipe.rate, {...recipe, observe:false});
+      if (!current.signal.aborted)
+        await audio.speak('I want to try that again.', view.delivery, current.signal, () => {});
+    } else await audition(audio, recipe, current.signal);
   } catch (err) {
     if (!current.signal.aborted) warn(err.message);
   } finally {
@@ -202,7 +235,7 @@ function voiceControls(busy) {
   $('reset-voice').disabled = busy;
   $('audition-note').textContent = !config.instrument ? '' : listening || requesting ?
     'Stop the mic to compare voices.' : '“I want to try that again.” Recreated here without saving a turn.';
-  for (const button of document.querySelectorAll('#listen button, #changes button, #preview-voice')) {
+  for (const button of document.querySelectorAll('#listen button, #changes button, #preview-voice, #tone-examples button')) {
     button.disabled = busy || listening || requesting;
     button.setAttribute('aria-pressed', String(button === preview?.button));
   }
@@ -219,6 +252,7 @@ function update(state, redraw = false) {
   session.retaining = !!state.retention?.enabled;
   renderRetention(state.retention, source => edit('erase', {source}));
   session.voice = state.voice;
+  session.view = state.view;
   showVoice(state.voice);
   showView(state.view);
   $('confidence').textContent = pct(state.confidence);
@@ -268,8 +302,12 @@ function controls() {
   $('mic').title = listening || requesting ? 'Stop microphone' : 'Start microphone';
   $('mic').setAttribute('aria-label', $('mic').title);
   $('service').disabled = listening || requesting || busy;
+  $('attune').disabled = !config.meter || (!$('attune').checked && (listening || requesting || busy));
+  $('attune-hint').textContent = !config.meter ? 'Live cues require the Organism microphone.' :
+    !$('attune').checked && (listening || requesting) ? 'Stop the mic before enabling voice attunement.' :
+    'Enable before starting the mic. Cues stay on this device, skip voice learning and clear when the mic stops.';
   for (const key of ['sound','voice','speed','model','history']) $(key).disabled = busy;
-  for (const button of document.querySelectorAll('#entries button,#retention button,#forget,#new-entity,#roster button,#remove,#probe'))
+  for (const button of document.querySelectorAll('#entries button,#retention button,#forget,#new-entity,#roster button,#remove,#probe,#export-profile'))
     button.disabled = busy;
   for (const id of ['mic','send','message']) $(id).disabled = !!(editing || session?.changing);
   const remote = config.models.find(m => m.label === $('model').value)?.remote;
@@ -339,6 +377,7 @@ function activity() {
 function finish(turn, cut) {
   if (turn !== active) return;
   active = null;
+  if (turn.cue && turn.base) showView(turn.base);
   clearTimeout(turn.timeout);
   turn.node.textContent = turn.reply;
   if (cut) turn.node.append(node('small', 'Interrupted'));
@@ -370,12 +409,17 @@ const audio = createAudio({
     if (text) activity();
     $('draft').textContent = text;
   },
-  onTurn: send,
+  onTurn: (text, cue) => send(text, $('attune').checked ? cue : undefined),
   onActivity: activity,
   onInterrupt: () => { disarm(); stop(); },
   onStopCommand: activity,
   onError: warn,
-  onMic: value => { listening = value; requesting = false; if (session) controls(); }
+  onMic: value => {
+    listening = value;
+    requesting = false;
+    if (!value) resetAttunement();
+    if (session) controls();
+  }
 });
 
 async function prepare(s, settings = voicePlan()) {
@@ -434,26 +478,28 @@ function queue(turn, flush) {
   }
 }
 
-function send(text) {
+function send(text, cue) {
   if (!session || !text.trim() || editing || session.changing) return;
   endPreview();
   if (text.length > 1000) { warn('Please use a shorter message.'); return; }
   disarm();
   stop();
-  reply(text.trim());
+  reply(text.trim(), '', cue);
 }
 
-async function reply(input, question = '') {
+async function reply(input, question = '', cue) {
   const s = session;
   const automatic = input === null;
   receipt('In progress · Not saved yet', true);
   warn('');
   $('empty').hidden = true;
   if (!automatic) message('You', input);
+  clearTone();
   const settings = voicePlan(automatic);
+  if (cue) settings.observe = false;
   const ready = prepare(s, settings);
   const turn = active = {
-    plan:settings,
+    plan:settings, cue,
     message:input, accepted:automatic, status:automatic ? 'Following up' : 'Thinking…',
     node:message(automatic ? 'follow' : 'answer', ''),
     reply:'', received:question, buffer:question, controller:new AbortController(),
@@ -474,8 +520,10 @@ async function reply(input, question = '') {
         if (turn !== active) return;
         if (frame.view) {
           turn.accepted = true;
-          turn.delivery = frame.view.delivery;
-          showView(frame.view);
+          turn.base = frame.view;
+          const view = turn.cue !== undefined ? reportTone(turn.base, turn.cue) : turn.base;
+          turn.delivery = view.delivery;
+          showView(view);
         } else if (frame.error) throw Error(frame.error);
         else if (frame.done) { turn.done = true; break; }
         else if (frame.text) {
@@ -499,6 +547,7 @@ async function reply(input, question = '') {
 }
 
 function restoreEntity(state, {attach = false, configure = false} = {}) {
+  resetAttunement();
   const next = selected(state.studio);
   if (!configure) {
     $('message').value = '';
@@ -681,6 +730,7 @@ function clearRoom() {
     active = null;
   }
   audio.close();
+  resetAttunement();
   clearEdit();
   clearStudio();
   $('workspace').hidden = $('session').hidden = $('options').hidden = true;
@@ -816,6 +866,17 @@ function bind() {
     if (!$('observer').hidden && innerWidth <= 740) $('observer').scrollIntoView({block:'start'});
   };
   $('new-entity').onclick = newEntity;
+  $('export-profile').onclick = () => {
+    if (!session?.entity || active || editing || session.writing) return;
+    activity();
+    const json = JSON.stringify(portableProfile(session.entity), null, 2);
+    const url = URL.createObjectURL(new Blob([json], {type:'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'entity-profile.json';
+    try { link.click(); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  };
   $('dismiss').onclick = clearEdit;
   $('creator').oncancel = event => {
     event.preventDefault();
@@ -833,6 +894,13 @@ function bind() {
     if (innerWidth <= 740) $('log').scrollIntoView({block:'center'});
   };
   $('preview-voice').onclick = () => hear($('preview-voice'), voicePlan());
+  for (const id of ['steady','pitch','pauses']) $(id).onclick = () => hear($(id), voicePlan(), id);
+  $('attune').onchange = () => {
+    activity();
+    if (!$('attune').checked) audio.stopMic();
+    clearTone();
+    controls();
+  };
   $('model').onchange = $('voice').onchange = $('speed').onchange = () => changeStudio('configure', settings());
   $('history').onchange = controls;
   $('speed').oninput = () => { $('rate').textContent = Number($('speed').value).toFixed(2) + '×'; };
@@ -866,10 +934,11 @@ function bind() {
     endPreview();
     if (listening || requesting) { audio.stopMic(); return; }
     warn('');
+    clearTone();
     requesting = true;
     controls();
     prepare(session);
-    audio.startMic($('service').checked);
+    audio.startMic($('service').checked, config.meter && $('attune').checked ? utteranceMeter() : null);
   };
   $('forget').onclick = () => edit('all');
   $('reset-voice').onclick = () => edit('voice');
@@ -918,7 +987,7 @@ async function boot() {
       $('preview-voice').hidden = !instrument;
       $('engine').title = device.engine + ' voice';
       setupChoices(meta);
-      config = {...meta, instrument};
+      config = {...meta, instrument, meter:device.engine === 'Organism'};
     }
     account(identity);
   } catch (err) {

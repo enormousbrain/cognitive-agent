@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/lumen.css">
 <link rel="stylesheet" href="/private.css">
 <link rel="stylesheet" href="/registry.css">
+<link rel="stylesheet" href="/attunement.css">
 <script type="module" src="/private.mjs"></script>
 </head>
 <body>
@@ -145,6 +146,9 @@
       <small id="recall-hint">Ask “Do you remember me?” to check this entity’s memory without a model call.</small>
       <details id="profile"><summary>Entity profile</summary>
         <small id="traits"></small><code id="identifier"></code>
+        <button type="button" id="export-profile">Export profile</button>
+        <small>Import the JSON in the <a href="/entities">Developer Console ↗</a> to create a new identity.
+          IDs, memories and learned voices stay here. Adaptive exports as Text.</small>
         <button type="button" id="remove" class="plain" hidden>Delete entity</button>
       </details>
     </section>
@@ -161,6 +165,21 @@
         <div id="memories"></div>
       </details>
       <a href="/studio#stays">Compare Sol and Nova in the lab ↗</a>
+    </section>
+    <section id="attunement" aria-labelledby="attunement-title">
+      <div class="line"><h3 id="attunement-title">Voice attunement</h3><span class="tag">One reply</span></div>
+      <label><input id="attune" type="checkbox" autocomplete="off"> Respond to my pitch changes and pauses</label>
+      <small id="attune-hint"></small>
+      <div id="tone-report" role="status">
+        <strong id="tone-delivery"></strong>
+        <div id="tone-change"></div>
+      </div>
+      <small>Try a synthetic example without a mic. Turn on Speak to hear the difference.</small>
+      <div id="tone-examples" role="group" aria-label="Synthetic voice examples">
+        <button type="button" id="steady">Steady</button>
+        <button type="button" id="pitch">Pitch shifts</button>
+        <button type="button" id="pauses">Pauses</button>
+      </div>
     </section>
     <section id="development" aria-labelledby="voice-title" hidden>
       <div class="line"><h3 id="voice-title">Finding my voice</h3><span class="tag" id="takes"></span></div>
