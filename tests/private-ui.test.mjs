@@ -1,6 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frames, returnPause} from '../cognitive_agent/lab_web/private.mjs';
+import {renderRetention} from '../cognitive_agent/lab_web/registry.mjs';
+
+test('private memory inspection shows provenance and decay, then clears on switch or leave', t => {
+  class Element {
+    children = [];
+    textContent = '';
+    append(...elements) { this.children.push(...elements); }
+    replaceChildren() { this.children = []; this.textContent = ''; }
+    setAttribute(key, value) { this[key] = value; }
+    get text() { return this.textContent + this.children.map(e => e.text).join(' '); }
+  }
+  const ui = Object.fromEntries(['retention','retention-status','kept-count','themes','memories',
+    'retain','kept'].map(id => [id, new Element()]));
+  const old = globalThis.document;
+  t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
+  globalThis.document = {getElementById: id => ui[id], createElement: () => new Element()};
+  const selections = [];
+  const memory = {source:'12', kind:'episode', text:'I built a robot', at:1000, reason:'Interest',
+    topic:'Robotics', importance:.84, strength:.66, confidence:.35, open:true};
+  renderRetention({enabled:true, memories:[memory, {...memory, kind:'name', text:'Mira', open:false},
+    {...memory, source:'13', open:false}],
+    themes:[{topic:'Robotics',days:3,weight:.8}], last:{source:'45', kept:false, reason:'Too weak'}},
+    source => selections.push(source));
+  assert.equal(ui.retention.hidden, false);
+  assert.match(ui['retention-status'].text, /Passed over #45.*Too weak/);
+  assert.match(ui.themes.text, /Robotics.*3 days/);
+  const [open, closed] = ui.memories.children;
+  assert.equal(ui.memories.children.length, 2);
+  assert.match(open.text, /#12.*I built a robot.*Interest.*84%.*35%.*66%.*permission.*Mira/);
+  assert.match(closed.text, /No proactive follow-up/);
+  assert.deepEqual(selections, []);
+  open.children.at(-1).onclick();
+  assert.deepEqual(selections, ['12']);
+  ui.kept.open = true;
+  renderRetention({enabled:false});
+  assert.equal(ui.kept.hidden, true);
+  assert.equal(ui.kept.open, false);
+  assert.equal(ui.themes.text + ui.memories.text + ui['kept-count'].text, '');
+  assert.match(ui['retention-status'].text, /is off/);
+  renderRetention(null);
+  assert.equal(ui.retention.hidden, true);
+  assert.equal(ui['retention-status'].text, '');
+});
 
 function setup(results) {
   const calls = [], outcomes = [], failures = [];

@@ -197,12 +197,23 @@ test('pin requests to the entity seen at enqueue time even across a queued Studi
     assert.equal(calls.at(-1).entity,'study-lumen');
     assert.ok(!('memory' in calls.at(-1)));
     await api.configure({...settings, model:'gemini'});
+    await api.retain(true);
+    const claim = {op:'private', account:'owner', device:'device', entity:'first'};
+    assert.deepEqual(calls.at(-1), {...claim, action:'retain', enabled:true, revision:2});
+    await api.erase('7');
+    assert.deepEqual(calls.at(-1), {...claim, action:'erase', source:'7', revision:3});
     const swap = api.select('study-lumen');
     const late = api.commit({message:'unplayed',reply:'stale',cut:false});
+    const lateErase = api.erase('8');
+    const lateOptIn = api.retain(true);
     await swap;
-    await assert.rejects(late, {code:'stale'});
+    await Promise.all([late, lateErase, lateOptIn].map(action => assert.rejects(action, {code:'stale'})));
     assert.ok(!calls.some(x=>x.action==='commit'));
+    assert.deepEqual(calls.filter(c => ['retain','erase'].includes(c.action)).map(c => c.entity),
+      ['first', 'first']);
     await api.select('first');
+    await api.retain(false);
+    assert.deepEqual(calls.at(-1), {...claim, action:'retain', enabled:false, revision:6});
     await api.remove();
     await api.forget();
     assert.equal(calls.at(-1).entity, 'study-lumen');

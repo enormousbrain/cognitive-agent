@@ -12,7 +12,7 @@ from cognitive_agent.talk import ASSETS
 from cognitive_agent.private_store import project_settings
 
 PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
-          "studio.html", "studio.css", "studio.mjs",
+          "studio.html", "studio.css", "studio.mjs", "stays.css", "stays.mjs",
           "becoming.css", "becoming.mjs", "becoming-audio.mjs",
           "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
@@ -22,7 +22,7 @@ PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
           "entities", "studio", "becoming", "rehearsal",
-          "personal", "private_api", "private_store", "voice_memory", "registry",
+          "personal", "private_api", "private_store", "voice_memory", "registry", "retention", "stays",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 

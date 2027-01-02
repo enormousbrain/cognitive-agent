@@ -7,6 +7,11 @@ separately from the synthetic experiments below.
 
 ## Local experiments
 
+In [What Stays With Me](what-stays.md), Sol and Nova decide which detail
+of the same story deserves a longer life. Compare their decisions after
+the working journal rolls over, swap histories and explore a return where
+both remember the story and only one asks about it.
+
 Run `python -m cognitive_agent.lab` and open [Entity Studio](http://127.0.0.1:8765/studio).
 No keys or external services are needed. Lumen and Sol are independent lab
 identities. They start with identical drives, initiative traits, a confidence

@@ -90,7 +90,64 @@ export function renderStudio(studio, select) {
   $('remove').hidden = current.id === studio.entities[0].id;
 }
 
+function label(tag, text, cls = '') {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  return el;
+}
+
+const percent = value => Math.round(value * 100) + '%';
+
+// Display the active server projection only. The browser never infers a
+// memory or sends text from this inspector back to a model or the service.
+export function renderRetention(retention, erase) {
+  $('retention').hidden = !retention;
+  for (const id of ['retention-status','kept-count','themes','memories','retain'])
+    $(id).replaceChildren();
+  const {enabled, memories = [], themes = [], last} = retention || {};
+  $('kept').hidden = !enabled || !memories.length;
+  if ($('kept').hidden) $('kept').open = false;
+  if (!retention) return;
+  $('retain').textContent = enabled ? 'Turn off…' : 'Enable…';
+  $('retention-status').textContent = !enabled ?
+    'Long-term memory is off. Let this entity choose what to keep beyond the recent conversation.' :
+    last ? (last.kept ? 'Kept' : 'Passed over') + ' #' + last.source + ' · ' + last.reason :
+      'Long-term memory is on. This entity can keep up to six memories from new exchanges.';
+  if ($('kept').hidden) return;
+  $('kept-count').textContent = memories.length + (memories.length === 1 ? ' memory' : ' memories') +
+    ' · Inspect or forget';
+  if (themes.length) {
+    $('themes').append(label('strong', 'Recurring interests'));
+    for (const t of themes) $('themes').append(label('small',
+      t.topic + ' · ' + t.days + (t.days === 1 ? ' day' : ' days') + ' · Weight ' + percent(t.weight)));
+  }
+  // One exchange can contribute a name and a detail. Forget acts on the source.
+  const cards = new Map();
+  for (const item of memories) {
+    if (!cards.has(item.source)) {
+      const date = new Date(item.at * 1000).toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'});
+      const article = document.createElement('article');
+      article.append(label('small', 'Exchange #' + item.source + ' · ' + date));
+      cards.set(item.source, article);
+    }
+    const kind = {episode:'Experience', preference:'Preference', name:'Name', note:'Note'}[item.kind];
+    const scores = ['Importance ' + percent(item.importance), 'Confidence ' + percent(item.confidence)];
+    if (item.kind === 'episode') scores.push('Strength now ' + percent(item.strength));
+    cards.get(item.source).append(label('small', [kind, item.topic].filter(Boolean).join(' · '), 'kind'),
+      label('strong', item.text), label('p', item.reason), label('small', scores.join(' · ')),
+      label('small', item.open ? 'May ask on return with permission' : 'No proactive follow-up', 'scope'));
+  }
+  for (const [source, article] of cards) {
+    const forget = label('button', 'Forget exchange #' + source, 'plain');
+    forget.onclick = () => erase(source);
+    article.append(forget);
+    $('memories').append(article);
+  }
+}
+
 export function clearStudio() {
+  renderRetention(null);
   for (const key of ['roster','entity-name','known','detail','identifier','traits','hello'])
     $(key).replaceChildren();
   $('message').placeholder = 'Message…';
