@@ -38,3 +38,7 @@ input{accent-color:var(--mint)}input[type=range]{padding:10px 0}output{float:rig
 #secret{background:#20362f;border-radius:12px;padding:14px;margin:16px 0}
 #secret code,.key span{flex:1;min-width:8rem;overflow-wrap:anywhere;color:var(--ink)}
 .key{border-bottom:1px solid var(--line);padding:12px 0}
+
+details{border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+summary{color:var(--mint);cursor:pointer}details p{margin:14px 0}
+details label{display:block;max-width:220px}blockquote{border-left:2px solid var(--mint);padding-left:16px;margin:14px 0}

@@ -70,6 +70,21 @@
 </div>
 <div id="pilot" hidden><h4>Connect your application</h4>
 <p>This tab is a sandbox. To issue a scoped API key, export this profile and import it into the local console. Select Integrations there to see the endpoint and Python example.</p></div>
+<h4>Connect a coding assistant</h4>
+<p>Start with a dedicated Read key on your local host. Give the bridge its environment through a trusted launcher. Keep credentials out of prompts.</p>
+<details id="mcp">
+<summary>Set up local MCP</summary>
+<p>From your trusted checkout, create a virtual environment and install the optional bridge.</p>
+<pre>python -m venv .venv
+.venv/bin/python -m pip install -r examples/mcp/requirements.txt</pre>
+<p id="mcp-env"></p>
+<p>Use absolute paths to the environment’s Python and the isolated launcher. Choose your client for the configuration template.</p>
+<label>Client<select id="client"><option>Codex</option><option>Claude Code</option></select></label>
+<pre id="template"></pre>
+<p>Restart the client, then try this prompt.</p>
+<blockquote>Check my connection to Enormous Brain, show the selected entity’s capabilities and generate a Python example. Don’t send a turn.</blockquote>
+<p>The default bridge is read-only. Talk requires a separate grant, <code>--allow-turns</code> and a trusted client to confirm each message. See <code>docs/mcp.md</code> in your checkout for details.</p>
+</details>
 <h4>Portable profile</h4>
 <p>Take the personality and settings to another host. Imports start with a new ID and empty memory. Review the model and voice choices before saving.</p>
 <button id="export">Export profile ↓</button>

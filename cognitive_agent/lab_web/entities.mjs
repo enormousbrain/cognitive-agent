@@ -64,7 +64,20 @@ function tabs(pane) {
   if (pane === 'integrate') integrations();
 }
 
+const templates = {
+  "Codex": "[mcp_servers.enormous_brain]\ncommand = \"/absolute/path/to/cognitive-agent/.venv/bin/python\"\nargs = [\"-I\", \"/absolute/path/to/cognitive-agent/examples/mcp/serve.py\"]\nenv_vars = [\"EB_ENTITY_ID\", \"EB_API_KEY\", \"EB_BASE_URL\"]",
+  "Claude Code": "{\n  \"mcpServers\": {\n    \"enormous_brain\": {\n      \"type\": \"stdio\",\n      \"command\": \"/absolute/path/to/cognitive-agent/.venv/bin/python\",\n      \"args\": [\"-I\", \"/absolute/path/to/cognitive-agent/examples/mcp/serve.py\"],\n      \"env\": {\n        \"EB_ENTITY_ID\": \"${EB_ENTITY_ID}\",\n        \"EB_API_KEY\": \"${EB_API_KEY}\",\n        \"EB_BASE_URL\": \"${EB_BASE_URL:-http://127.0.0.1:8765}\"\n      }\n    }\n  }\n}"
+};
+function renderMcp() {
+  $('template').textContent = templates[$('client').value] || templates.Codex;
+  $('mcp-env').textContent = meta.hosted ?
+    'Set EB_ENTITY_ID to the local ID created on import. Set EB_API_KEY to a local Read key and EB_BASE_URL to the local lab origin.' :
+    'Set EB_ENTITY_ID to ' + current.id + ', EB_API_KEY to your Read key and EB_BASE_URL to http://127.0.0.1:' + location.port + '.';
+}
+$('client').onchange = renderMcp;
+
 function integrations() {
+  renderMcp();
   $('access').hidden = meta.hosted;
   $('pilot').hidden = !meta.hosted;
   if (meta.hosted) return;
