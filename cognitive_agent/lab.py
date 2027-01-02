@@ -12,7 +12,7 @@ from .models import (ModelInput, ModelError, MockFaculty, load_faculties, text_f
 
 from .core import (AFFECT, Profile, Goal, Governance, initial_state, observe,
                    advance, rank, anticipation, belief_metrics, unit, impulse)
-from . import continuity_store, developers, rehearsal, social_store, stays, studio, study_api, talk
+from . import continuity_store, developers, public_api, rehearsal, social_store, stays, studio, study_api, talk
 from .store import Conflict
 from .study_store import StudyStore
 
@@ -277,6 +277,9 @@ class Handler(BaseHTTPRequestHandler):
     developer_path = developers.DEFAULT
     study_path = Path.home() / ".cognitive-agent" / "study.sqlite3"
 
+    def log_message(self, *args):
+        pass  # Never log request targets or authorization details.
+
     def study_store(self):
         self.study_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         return StudyStore(self.study_path)
@@ -313,6 +316,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
+        if self.path.startswith("/v1/"):
+            return public_api.handle(self)
         if self.path == "/api/lumen":
             physical = all(talk.asset(self.organism_web, path) for path in talk.PHYSICAL)
             self.send_json(200, talk.metadata(self.faculties, bool(self.organism_web), physical))
@@ -394,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(403)
             return
+        if self.path.startswith("/v1/"):
+            return public_api.handle(self)
         if self.path == "/api/console":
             if (self.headers.get_all("Origin") != [f"http://{self.headers.get('Host')}"]
                     or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"

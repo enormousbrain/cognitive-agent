@@ -52,6 +52,24 @@
 <div class="row"><button class="primary" id="save">Create entity</button><button type="button" id="cancel">Cancel</button><button type="button" class="danger" id="delete">Delete entity</button></div>
 </form></div>
 <div id="integrate" hidden>
+<div id="access" hidden>
+<h4>API keys</h4>
+<p>Issue one key per integration and person. Each key has its own conversation. Sessions made with that key share its conversation. Keep credentials in the backend’s secret environment.</p>
+<form id="issue" class="row">
+<input id="grant" aria-label="Integration name" maxlength="40" placeholder="Integration name" required autocomplete="off">
+<select id="scope" aria-label="Permissions"><option value="read">Read</option><option value="talk">Read + talk</option></select>
+<button class="primary">Issue key</button>
+</form>
+<div id="secret" hidden><p>Save this key now. It appears only once.</p>
+<div class="row"><code id="token"></code><button id="copy">Copy</button><button id="hide">Dismiss</button></div></div>
+<div id="keys"></div>
+<h4>Python quickstart</h4>
+<p>Set EB_API_KEY separately in your backend. Run from the repository root.</p>
+<pre id="sample"></pre>
+<p id="endpoint"></p>
+</div>
+<div id="pilot" hidden><h4>Connect your application</h4>
+<p>This tab is a sandbox. To issue a scoped API key, export this profile and import it into the local console. Select Integrations there to see the endpoint and Python example.</p></div>
 <h4>Portable profile</h4>
 <p>Take the personality and settings to another host. Imports start with a new ID and empty memory. Review the model and voice choices before saving.</p>
 <button id="export">Export profile ↓</button>

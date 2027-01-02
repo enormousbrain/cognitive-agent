@@ -6,7 +6,7 @@ import sqlite3
 import time
 from uuid import uuid4
 
-from . import personal, playground, talk
+from . import access, personal, playground, talk
 from .models import exact
 from .playground import Problem
 
@@ -26,14 +26,17 @@ CREATE TABLE IF NOT EXISTS threads (
 @contextmanager
 def transaction(path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.touch(mode=0o600, exist_ok=True)
+    if not path.exists():
+        path.touch(mode=0o600, exist_ok=True)
     db = sqlite3.connect(path, timeout=3)
     try:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
-        db.executescript(SCHEMA)
+        db.executescript(SCHEMA + access.SCHEMA)
         with db:
             db.execute("BEGIN IMMEDIATE")
+            if "sequence" not in {row[1] for row in db.execute("PRAGMA table_info(entities)")}:
+                db.execute("ALTER TABLE entities ADD COLUMN sequence INTEGER NOT NULL DEFAULT 0")
             yield db
     finally:
         db.close()
@@ -58,13 +61,18 @@ def thread(db, entity_id, channel):
     return (json.loads(row[0]), json.loads(row[1])) if row else (personal.empty(), None)
 
 
-def invoke(path, faculties, entity_id, message, revision):
+def invoke(path, faculties, entity_id, message, revision, attempt=None):
     """Reserve before calling a provider. Never hold a write transaction across I/O."""
     message = talk.words(message).strip()
     channel = "playground"
     lease = uuid4().hex
     with transaction(path) as db:
         now = int(time.time())
+        if attempt:
+            replay = attempt.reserve(db, now)
+            if replay:
+                return replay
+            channel = attempt.owner
         row = lookup(db, entity_id, revision)
         config = json.loads(row["config"])
         memory, _ = thread(db, entity_id, channel)
@@ -84,7 +92,7 @@ def invoke(path, faculties, entity_id, message, revision):
             db.execute("INSERT OR REPLACE INTO threads VALUES (?,?,?,?)",
                        (entity_id, channel, json.dumps(memory), json.dumps(receipt)))
             db.execute("UPDATE entities SET until=0, lease=NULL WHERE id=?", (entity_id,))
-            return receipt
+            return attempt.commit(db, receipt, int(time.time())) if attempt else receipt
     except Exception:
         with transaction(path) as db:
             db.execute("UPDATE entities SET until=0, lease=NULL WHERE id=? AND lease=?", (entity_id, lease))
@@ -107,6 +115,8 @@ def console(path, faculties, payload):
         action = "get"
         payload = {"action": action, "id": payload["id"]}
     with transaction(path) as db:
+        if action in ("issue", "revoke"):
+            return access.manage(db, payload, now)
         if action == "list":
             exact(payload, {"action"})
             return {"entities": [describe(r, now) for r in db.execute("SELECT * FROM entities ORDER BY rowid")]}
@@ -140,4 +150,5 @@ def console(path, faculties, payload):
                     raise ValueError
                 db.execute("UPDATE entities SET revision=revision+1 WHERE id=?", (entity_id,))
         memory, receipt = thread(db, entity_id, "playground")
-        return {**describe(lookup(db, entity_id), now), "memory": memory, "receipt": receipt}
+        return {**describe(lookup(db, entity_id), now), "memory": memory, "receipt": receipt,
+                "keys": access.inventory(db, entity_id)}
