@@ -25,7 +25,8 @@
 <button id="link">Copy link</button></div>
 <div class="tabs"><button data-pane="play">Playground</button><button data-pane="edit">Configure</button><button data-pane="integrate">Integrations</button></div>
 <div id="play">
-<div class="row status"><span id="bindings"></span><span id="usage"></span></div>
+<div class="row status"><a id="bot" href="/lilbot" target="_blank" rel="noopener" title="Open the display simulator">
+<canvas id="face" width="128" height="64" role="img" aria-label="Lil-Bot’s eyes"></canvas>Lil-Bot ↗</a><span id="bindings"></span><span id="usage"></span></div>
 <div id="transcript" role="log" aria-label="Playground transcript"></div>
 <div class="row receipt"><small id="signal"></small><button id="clear">Clear chat</button></div>
 <form id="chat" class="row"><button id="mic" type="button" hidden>Mic</button>
@@ -85,6 +86,11 @@
 <blockquote>Check my connection to Enormous Brain, show the selected entity’s capabilities and generate a Python example. Don’t send a turn.</blockquote>
 <p>The default bridge is read-only. Talk requires a separate grant, <code>--allow-turns</code> and a trusted client to confirm each message. See <code>docs/mcp.md</code> in your checkout for details.</p>
 </details>
+<h4>Try a physical expression</h4>
+<p><a href="/lilbot" target="_blank" rel="noopener">Open the Lil-Bot display simulator ↗</a> to compare all five deliveries. A playground turn drives the small face directly. No hardware connection is needed.</p>
+<p>With a local talk grant and the Python SDK environment, try a typed conversation with a simulated display.</p>
+<pre>python -m cognitive_agent.lilbot --chat</pre>
+<p>For a separate display-only board, read <code>docs/lil-bot.md</code> first.</p>
 <h4>Portable profile</h4>
 <p>Take the personality and settings to another host. Imports start with a new ID and empty memory. Review the model and voice choices before saving.</p>
 <button id="export">Export profile ↓</button>

@@ -284,7 +284,7 @@ class PackageTests(unittest.TestCase):
                 "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
                 "registry.css", "registry.mjs", "attunement.css", "attunement.mjs",
-                "entities.html", "entities.css", "entities.mjs",
+                "entities.html", "entities.css", "entities.mjs", "lilbot.html", "bot.css", "bot.mjs",
                 "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
@@ -309,6 +309,9 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(headers["Permissions-Policy"], "microphone=()")
                 else:
                     self.assertNotIn("microphone=()", headers.get("Permissions-Policy", ""))
+            face = next(h for h in config["headers"] if h["source"] == r"/lilbot(\.html)?")
+            self.assertNotIn("wasm-unsafe-eval", str(face))
+            self.assertIn("frame-ancestors 'none'", str(face))
             analysis = next(h for h in config["headers"] if h["source"] == r"/voice-analysis\.mjs")
             headers = {h["key"]: h["value"] for h in analysis["headers"]}
             self.assertIn("no-store", headers["Cache-Control"])
@@ -323,6 +326,7 @@ class PackageTests(unittest.TestCase):
             expected["/social"] = "/social.html"
             expected["/private"] = "/private.html"
             expected["/continuity"] = "/continuity.html"
+            expected["/lilbot"] = "/lilbot.html"
             expected["/entities"] = "/entities.html"
             expected["/studio"] = "/studio.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"

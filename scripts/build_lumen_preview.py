@@ -56,6 +56,9 @@ def build(output, bundle_supabase=False):
     files = {"api/lumen.py": ROOT / "deploy/lumen.py"}
     for name in PUBLIC:
         files[f"public/{name}"] = ROOT / "cognitive_agent/lab_web" / name
+    for name in ("simulator.html", "bot.css", "bot.mjs"):
+        target = "lilbot.html" if name == "simulator.html" else name
+        files[f"public/{target}"] = ROOT / "examples/lilbot" / name
     for name in PYTHON:
         path = f"cognitive_agent/{name}.py"
         files[path] = ROOT / path
@@ -76,7 +79,7 @@ def build(output, bundle_supabase=False):
     rewrites = [{"source": path, "destination": "/lumen.html"}
                 for path in ("/", "/cognitive-agent", "/talk")]
     rewrites.extend({"source": "/" + page, "destination": "/" + page + ".html"}
-                    for page in ("social", "continuity", "private", "studio", "entities"))
+                    for page in ("social", "continuity", "private", "studio", "entities", "lilbot"))
     assets = set(ASSETS) | {"chimera/LICENSE.txt", "chimera/CMUDICT-LICENSE.txt"}
     rewrites.extend({"source": f"/organism/{name}",
                      "destination": f"https://organism-eight.vercel.app/{name}"}
@@ -87,7 +90,7 @@ def build(output, bundle_supabase=False):
         "outputDirectory": "public",
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
-        "headers": [page_headers("entities", speech=True), page_headers("private", speech=True), page_headers("studio", speech=True),
+        "headers": [page_headers("lilbot"), page_headers("entities", speech=True), page_headers("private", speech=True), page_headers("studio", speech=True),
                     {"source": "/voice-analysis\\.mjs", "headers": [
                         {"key": "Content-Security-Policy", "value": (
                             "default-src 'none'; script-src 'self'; connect-src 'none'")},
