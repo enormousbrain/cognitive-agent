@@ -16,12 +16,13 @@ PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.
           "becoming.css", "becoming.mjs", "becoming-audio.mjs",
           "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
+          "registry.css", "registry.mjs",
           "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
           "entities", "studio", "becoming", "rehearsal",
-          "personal", "private_api", "private_store", "voice_memory",
+          "personal", "private_api", "private_store", "voice_memory", "registry",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 

@@ -17,6 +17,11 @@ nav,.bar,.intro,.transport,.narration,.home,.extra,.editTime,button,#values {
 }
 nav,.bar,.intro,.narration { justify-content:space-between }
 nav { height:62px; font-size:14px }
+.my-entities { margin-left:auto; margin-right:12px; padding:6px 13px; border-radius:18px; background:#173737; color:var(--a) }
+@media(max-width:480px) {
+  header nav { gap:5px; flex-wrap:wrap; height:auto; min-height:56px }
+  .my-entities { margin-right:0; padding:5px 7px }
+}
 a { color:var(--muted); text-decoration:none }
 .home { color:var(--ink); font-weight:650; font-size:16px; letter-spacing:-.03em }
 .home svg { color:var(--a); width:29px; fill:none; stroke:currentColor; stroke-width:1.6 }

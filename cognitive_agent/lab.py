@@ -337,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/private.css": ("private.css", "text/css"),
                   "/private.mjs": ("private.mjs", "application/javascript"),
                   "/private-client.mjs": ("private-client.mjs", "application/javascript"),
+                  "/registry.css": ("registry.css", "text/css"),
+                  "/registry.mjs": ("registry.mjs", "application/javascript"),
                   "/voice-development.mjs": ("voice-development.mjs", "application/javascript"),
                   "/voice-tap.mjs": ("voice-tap.mjs", "application/javascript"),
                   "/voice-analysis.mjs": ("voice-analysis.mjs", "application/javascript"),

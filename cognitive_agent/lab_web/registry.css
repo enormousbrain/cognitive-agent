@@ -1,0 +1,74 @@
+/* Personal Studio shares the duplex conversation and observer. */
+#workspace { --glow:#73ebcf; --tint:#163436 }
+#roster [data-slot="1"], #workspace[data-slot="1"] { --glow:#c2afff; --tint:#2c2548 }
+#roster [data-slot="2"], #workspace[data-slot="2"] { --glow:#ffc39d; --tint:#412c29 }
+#roster [data-slot="0"] { --glow:#73ebcf; --tint:#163436 }
+#workspace .room { padding:20px clamp(18px,3vw,56px); background:radial-gradient(ellipse closest-side at 54% 50%,var(--tint),transparent) }
+.shelf { min-height:30px }
+#new-entity,#probe { padding:5px 12px; color:var(--mint); background:#132d2e; border-color:#285351 }
+#roster { display:flex; gap:10px; margin:12px 0 16px }
+#roster button { text-align:left; display:block; position:relative; padding:12px 10px 12px 51px; background:#141e2b; border:1px solid var(--line); border-radius:14px; min-width:0; flex:1; max-width:335px; transition:background .2s }
+#roster button:hover { border-color:var(--glow) }
+#roster button[aria-pressed=true] { color:var(--glow); background:var(--tint); border-color:var(--glow) }
+#roster button:before,.identity h1:before {
+  content:''; position:absolute; width:24px; height:24px; left:14px; top:calc(50% - 12px); border-radius:50%;
+  background:radial-gradient(circle at 35% 26%,white 0%,var(--glow) 32%,var(--tint) 83%);
+  box-shadow:0 0 0 3px var(--tint),0 0 0 4px var(--glow)
+}
+#roster span,#roster small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#roster span { font-size:15px; font-weight:600 }
+#roster small { font-size:11px; margin-top:2px }
+.identity h1 { min-width:0; overflow-wrap:anywhere; color:var(--glow) }
+.identity h1:before { content:none }
+#workspace .top { justify-content:flex-start; flex-wrap:wrap; gap:10px; row-gap:6px }
+#workspace .top select { display:block; min-width:0; margin:0; max-width:100%; color:var(--ink); padding:7px 8px }
+#workspace .top label:last-child { margin-left:auto }
+#preview-voice { align-self:end; width:34px; height:34px; color:var(--glow); padding:0 }
+#shared { overflow-wrap:anywhere }
+#shared p { margin:9px 0 3px }
+#shared strong { color:var(--glow) }
+#identifier { display:block; margin:5px 0 0; color:var(--muted); font-size:12px }
+#remove { color:#ffb392 }
+#creator { max-width:min(445px,94vw); width:100%; background:#121c28; padding:25px; border:1px solid #34435a; border-radius:20px; color:var(--ink); max-height:93dvh }
+#creator::backdrop { background:#060b13c9 }
+#create-form { display:grid; gap:14px; margin:0; padding:0; border:none; background:none }
+#create-form .eyebrow { margin:0; font-size:12px }
+#create-form h2 { font-size:24px; line-height:1.2; margin-top:-5px }
+#create-form .pair { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+#create-form label { display:block; min-width:0; font-size:14px }
+#create-form input,#create-form select { display:block; margin:7px 0 0; width:100%; min-width:0 }
+#create-form select,#new-name { background:#0b141e; font-size:16px; padding:10px; border-radius:9px; border:1px solid #35485e }
+#create-form output { float:right; color:var(--mint); font-variant-numeric:tabular-nums }
+#create-error { color:#ffb392; font-size:13px }
+#create-error:empty { display:none }
+#options:has(#manual-rate[hidden]) #renderer:empty { display:none }
+#renderer { color:var(--mint) }
+#entries small { overflow-wrap:anywhere }
+#empty { min-height:0; overflow:auto }
+#status { flex-shrink:0 }
+@media(max-width:1060px) {
+  #roster { gap:7px }
+  #roster button { padding:8px 9px }
+  #roster button:before { width:10px; height:10px; top:14px; left:11px; box-shadow:none }
+  #roster span { padding-left:17px; font-size:14px }
+  #roster small { font-size:10px }
+  #workspace .top label:not(:last-child) { display:block; flex:1 }
+  #workspace .top label:last-child { align-self:end; height:34px; gap:2px }
+  #workspace .top select { margin-top:3px; width:100% }
+}
+@media(max-width:740px),(max-height:620px) {
+  #workspace .room { padding:12px 15px 18px; height:clamp(575px,85dvh,950px) }
+  #roster { margin:8px 0 10px }
+  #workspace .top { gap:6px }
+  #workspace .top select { font-size:13px; padding:7px 4px }
+  .identity h1 { font-size:18px }
+  #creator { padding:18px }
+  #roster small { font-size:11px }
+}
+@media(max-width:420px) {
+  #roster button { padding:9px 6px }
+  #roster span { font-size:13px }
+  #preview-voice { width:30px }
+  #workspace .top label:last-child { font-size:11px }
+  #create-form .pair { gap:10px }
+}

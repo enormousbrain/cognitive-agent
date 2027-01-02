@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>Private conversation · Talk to Lumen</title>
+<title>My entities · Entity Studio</title>
 <link rel="stylesheet" href="/lumen.css">
 <link rel="stylesheet" href="/private.css">
+<link rel="stylesheet" href="/registry.css">
 <script type="module" src="/private.mjs"></script>
 </head>
 <body>
 <header>
-  <a id="home" href="/talk"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4" fill="currentColor"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>Cognitive Lab</a>
+  <a id="home" href="/studio"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4" fill="currentColor"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(45 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-45 16 16)"/></svg>Entity Studio</a>
   <a id="guest" href="/talk">Talk as a guest ↗</a>
   <nav id="session" hidden aria-label="Private conversation">
     <button id="settings" aria-controls="options" aria-expanded="false">Settings</button>
@@ -44,8 +45,8 @@
       </g>
       <circle r="9" fill="#72ead1" stroke="none"/>
     </svg>
-    <h1>Talk to Lumen</h1>
-    <p>Start a conversation on your laptop. Pick it up on your phone, even days later.</p>
+    <h1>My entities</h1>
+    <p>Create two companions alongside Lumen. Change how they speak and pick up each conversation on another device.</p>
   </section>
   <section class="panel" aria-label="Account">
     <small class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>Private memory</small>
@@ -53,7 +54,7 @@
     <div id="unavailable" hidden>
       <h2>Private memory needs setup</h2>
       <p>Use a preview connected to Supabase, or continue as a guest without saving a conversation.</p>
-      <a id="setup" href="https://github.com/enormousbrain/cognitive-agent/blob/feature/private-lumen/docs/private-lumen.md" rel="noreferrer">Setup guide ↗</a>
+      <a id="setup" href="https://github.com/enormousbrain/cognitive-agent/blob/main/docs/private-lumen.md" rel="noreferrer">Setup guide ↗</a>
     </div>
     <form id="login" hidden>
       <h2>Sign in with email</h2>
@@ -73,13 +74,14 @@
     <div id="consent" hidden>
       <h2>Ready to talk in private?</h2>
       <small id="account"></small>
-      <p>Supabase saves up to 32 exchanges as text and restores Lumen’s voice across your devices. Lumen stores no audio. Manage both in the observer.</p>
-      <p>Offline replies use rules. If you choose a model it receives new messages and a public cue. Sharing recent history is optional.</p>
-      <label><input type="checkbox" id="allow"> Let Lumen ask about an unfinished topic when I return.</label>
+      <p>Your account opens the last entity you used. Supabase saves settings, voice preferences and up to 32 text exchanges per entity. Older messages roll off. No audio is saved.</p>
+      <p>Use this link on both devices. Older previews can’t open your account after you add an entity or save new settings.</p>
+      <p>When you send a message, the selected online model receives it and a public cue. Choose Offline for rule-based replies. Sharing history is optional.</p>
+      <label><input type="checkbox" id="allow"> Let my returning entity ask about an unfinished topic when I return.</label>
       <label><input type="checkbox" id="aloud"> Play replies aloud on this device.</label>
       <div id="voice-consent" hidden>
-        <label><input type="checkbox" id="develop"> Let Lumen learn from its own voice this visit.</label>
-        <small>Turns on spoken replies. Saves sound measurements and preferences separately from messages. Use this preview on both devices. Reset voice before returning to an older version.</small>
+        <label><input type="checkbox" id="develop"> Let the returning entity learn from its own voice this visit.</label>
+        <small>Turns on spoken replies. Saves sound measurements and preferences separately from messages.</small>
       </div>
       <button id="attach" class="primary">Continue privately</button>
       <button id="sign-out" class="plain">Sign out on this device</button>
@@ -89,9 +91,9 @@
   </section>
 </div>
 <section id="options" hidden aria-label="Conversation settings">
-  <label>Speaking voice<select id="voice"></select><small id="renderer"></small></label>
+  <small id="renderer"></small>
   <label id="manual-rate">Speed <output id="rate">1.35×</output><input id="speed" type="range" min=".75" max="1.75" step=".05" value="1.35"></label>
-  <small id="override" hidden>Choosing a preset overrides Lumen’s voice for this visit and pauses learning.</small>
+  <small id="override" hidden>Choosing a preset pauses voice learning. Switch back to Adaptive to use the learned voice.</small>
   <div>
     <label><input type="checkbox" id="service"> Allow browser recognition that may send audio off device</label>
     <small>Voice input starts only when you tap the mic. It uses on-device English recognition by default.</small>
@@ -99,13 +101,20 @@
 </section>
 <main id="workspace" hidden>
   <section class="room" aria-label="Conversation">
+    <div class="line shelf">
+      <h2>My entities</h2>
+      <button type="button" id="new-entity">＋ New entity</button>
+    </div>
+    <div id="roster" role="group" aria-label="Select an entity"></div>
     <div class="top">
       <label>Model<select id="model"></select></label>
-      <label><input type="checkbox" id="sound"><span id="engine">Voice</span></label>
+      <label>Voice<select id="voice"></select></label>
+      <button type="button" id="preview-voice" aria-label="Hear this voice" title="Hear this voice">▶</button>
+      <label><input type="checkbox" id="sound"><span id="engine">Speak</span></label>
     </div>
     <label id="share" hidden><input type="checkbox" id="history"> Share up to six recent exchanges with this model</label>
     <div class="identity">
-      <h1>Lumen</h1>
+      <h1 id="entity-name"></h1>
       <p id="status" role="status"></p>
     </div>
     <div class="line" id="sync">
@@ -114,14 +123,14 @@
     </div>
     <div id="log" role="log" aria-label="Transcript" aria-live="off" tabindex="0"></div>
     <div id="empty" hidden>
-      <h2>What are you working on?</h2>
-      <p>Try a plan in your own words, like “I’m printing wider feet for my robot.” Check the observer for an unfinished topic.</p>
+      <h2 id="hello">Introduce yourself</h2>
+      <p>Try “Call me Mira. Remember that my robot learned to dance.” Then switch models and ask “Do you remember me?”</p>
     </div>
     <p id="warning" role="alert"></p>
     <p id="draft"></p>
     <form id="compose">
       <button type="button" id="mic" aria-pressed="false" aria-label="Start microphone" title="Start microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button>
-      <input type="text" id="message" placeholder="Message Lumen…" aria-label="Message" maxlength="1000" autocomplete="off" required>
+      <input type="text" id="message" placeholder="Message…" aria-label="Message" maxlength="1000" autocomplete="off" required>
       <button type="button" id="cut" hidden>Interrupt</button>
       <button id="send" aria-label="Send" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l7-7 7 7m-7-7v15"/></svg></button>
     </form>
@@ -129,6 +138,16 @@
   </section>
   <aside id="observer" aria-label="Cognitive observer">
     <div class="line"><h2>Cognitive observer</h2><span class="live">Private</span></div>
+    <section id="shared">
+      <div class="line"><h3>Shared memory</h3><button type="button" id="probe">Test recall</button></div>
+      <p id="known"></p>
+      <strong id="detail"></strong>
+      <small id="recall-hint">Ask “Do you remember me?” for a local check against this conversation.</small>
+      <details id="profile"><summary>Entity profile</summary>
+        <small id="traits"></small><code id="identifier"></code>
+        <button type="button" id="remove" class="plain" hidden>Delete entity</button>
+      </details>
+    </section>
     <section id="development" aria-labelledby="voice-title" hidden>
       <div class="line"><h3 id="voice-title">Finding my voice</h3><span class="tag" id="takes"></span></div>
       <strong id="preference"></strong>
@@ -139,9 +158,9 @@
       <small id="audition-note"></small>
       <label id="learning-choice"><input id="learning" type="checkbox"> Learn from spoken replies</label>
       <p id="voice-status" role="status"></p>
-      <small id="voice-privacy">Lumen measures its own audio on this device. Your account keeps the latest measurements and voice changes. Use this preview until you reset voice.</small>
+      <small id="voice-privacy">Adaptive voice measures each entity’s own speech locally and saves its latest measurements and preferences.</small>
       <details id="voice-details" hidden>
-        <summary>What Lumen heard</summary>
+        <summary>Last voice measurement</summary>
         <div id="reading"></div>
         <div id="changes"></div>
         <button class="plain" id="reset-voice">Reset voice</button>
@@ -162,11 +181,33 @@
     </section>
     <section>
       <div class="line"><h3>Saved exchanges</h3><button class="plain" id="forget">Forget all</button></div>
-      <small>Changes apply across your devices.</small>
+      <small>Changes affect only this entity, across your devices.</small>
       <div id="entries"></div>
     </section>
   </aside>
 </main>
+<dialog id="creator" aria-labelledby="new-title">
+  <form id="create-form">
+    <small class="eyebrow">Entity Studio</small>
+    <h2 id="new-title">Create an entity</h2>
+    <label>Name<input id="new-name" type="text" required maxlength="32" autocomplete="off" placeholder="e.g. Sol"></label>
+    <small>Name and starting traits stay with this identity. Use letters, spaces, periods, hyphens or apostrophes.</small>
+    <div class="pair">
+      <label>Curiosity <output id="curiosity-value">45%</output><input type="range" id="new-curiosity" min="0" max="100" step="5" value="45"></label>
+      <label>Energy <output id="energy-value">70%</output><input type="range" id="new-energy" min="0" max="100" step="5" value="70"></label>
+    </div>
+    <div class="pair">
+      <label>Model<select id="new-model"></select></label>
+      <label>Voice<select id="new-voice"></select></label>
+    </div>
+    <small>Starts with an empty conversation. You can change the model and voice later. This preview saves up to 32 exchanges or 15 KB per custom entity. Use this version on all devices.</small>
+    <p id="create-error" role="alert"></p>
+    <div class="line">
+      <button type="button" id="dismiss">Cancel</button>
+      <button class="primary" id="create">Create entity</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="editor" aria-labelledby="edit-title">
   <form id="edit-form">
     <h2 id="edit-title"></h2>
