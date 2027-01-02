@@ -6,6 +6,14 @@ const instruments = ['Velvet','Moth','Giant','Goblin','Ghost','Android'];
 export const modelName = item => models[item.label] || item.name;
 export const voiceName = key => key === 'own' ? 'Adaptive' : key;
 export const selected = studio => studio.entities.find(item => item.id === studio.active);
+// Allowlist only starting traits and provider choices. An adaptive voice belongs
+// to one identity, so its measurements and learned recipe never travel here.
+export function portableProfile({name, curiosity, energy, settings:{model, voice, rate}}) {
+  return {version:1, name, curiosity, energy, model, explore:model,
+    voice:voice === 'own' ? 'Text' : voice, input:'text', rate, fallback:'mock',
+    daily_limit:100, history:false};
+}
+
 export const settings = () => ({
   model:$('model').value, voice:$('voice').value, rate:Number($('speed').value)
 });

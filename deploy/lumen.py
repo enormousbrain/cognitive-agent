@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from cognitive_agent import private_api, rehearsal, stays, studio, talk
+from cognitive_agent import private_api, playground, rehearsal, stays, studio, talk
 from cognitive_agent.models import ChatCompletionsFaculty
 
 
@@ -81,6 +81,11 @@ class handler(BaseHTTPRequestHandler):
             if isinstance(data, dict) and data.get("op") == "stays":
                 return self.send_json(200, stays.evaluate(data))
             faculties, token = self.gateway()
+            if isinstance(data, dict) and data.get("op") == "sandbox":
+                try:
+                    return self.send_json(200, playground.sandbox(data, faculties, token))
+                except playground.Problem as problem:
+                    return self.send_json(problem.status, {"error": problem.code})
             if isinstance(data, dict) and data.get("op") == "private":
                 self.private_cookies = []
                 private_api.respond(self, data, faculties, token)

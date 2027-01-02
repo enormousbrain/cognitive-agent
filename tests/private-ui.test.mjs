@@ -1,7 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frames, returnPause} from '../cognitive_agent/lab_web/private.mjs';
-import {renderRetention} from '../cognitive_agent/lab_web/registry.mjs';
+import {portableProfile, renderRetention, selected} from '../cognitive_agent/lab_web/registry.mjs';
+
+test('Developer Console handoff exports only the selected entity starting profile', () => {
+  const settings = {model:'gemini',voice:'own',rate:1.2, token:'excluded'};
+  const entity = {id:'private-id', name:'Nova', curiosity:.53, energy:.8, settings,
+    memories:['sensitive'], history:true, voice:{recipe:{preset:'Velvet'}}, owner:'private'};
+  const studio = {entities:[{id:'other', name:'Sol'},entity], active:entity.id};
+  const profile = portableProfile(selected(studio));
+  assert.deepEqual(profile, {version:1, name:'Nova', curiosity:.53, energy:.8, model:'gemini',
+    explore:'gemini', voice:'Text', input:'text', rate:1.2, fallback:'mock', daily_limit:100, history:false});
+  assert.equal(settings.voice, 'own');
+  settings.voice = 'Moth';
+  assert.equal(portableProfile(entity).voice, 'Moth');
+});
 
 test('private memory inspection shows provenance and decay, then clears on switch or leave', t => {
   class Element {

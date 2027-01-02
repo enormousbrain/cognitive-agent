@@ -283,20 +283,21 @@ class PackageTests(unittest.TestCase):
                 "becoming.css", "becoming.mjs", "becoming-audio.mjs",
                 "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
-                "registry.css", "registry.mjs",
+                "registry.css", "registry.mjs", "attunement.css", "attunement.mjs",
+                "entities.html", "entities.css", "entities.mjs",
                 "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
-                "entities", "studio", "becoming", "rehearsal",
+                "entities", "studio", "becoming", "rehearsal", "playground",
                 "personal", "private_api", "private_store", "voice_memory", "registry", "retention", "stays",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
             config = json.loads((dest / "vercel.json").read_text())
             self.assertEqual(config["outputDirectory"], "public")
-            for page in ("private", "studio"):
+            for page in ("private", "studio", "entities"):
                 rule = next(h for h in config["headers"] if h["source"] == f"/{page}(\\.html)?")
                 headers = {h["key"]: h["value"] for h in rule["headers"]}
                 self.assertIn("no-store", headers["Cache-Control"])
@@ -322,6 +323,7 @@ class PackageTests(unittest.TestCase):
             expected["/social"] = "/social.html"
             expected["/private"] = "/private.html"
             expected["/continuity"] = "/continuity.html"
+            expected["/entities"] = "/entities.html"
             expected["/studio"] = "/studio.html"
             expected.update({f"/organism/{name}": f"https://organism-eight.vercel.app/{name}"
                              for name in set(talk.MODULES) | {"melody.mjs", "performance-score.mjs", "chimera/chimera.wasm",

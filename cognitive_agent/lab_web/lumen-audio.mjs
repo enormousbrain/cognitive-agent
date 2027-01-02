@@ -299,13 +299,17 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
     onMic(false);
   }
 
-  async function startMic(allowBrowser) {
+  async function startMic(allowBrowser, meter = null) {
     stopMic();
     const controller = mic = new AbortController();
     const {signal} = controller;
     const browser = allowBrowser === true;
     let began = 0, overlap = null, yielded = false, nextMeterNotice = 0;
+    let measurePitch, sensing = false;
+    if (meter) signal.addEventListener('abort', meter.reset, {once:true});
     function endInput() {
+      sensing = false;
+      meter?.reset();
       began = 0;
       overlap = null;
       yielded = false;
@@ -349,11 +353,12 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
         stop();
       }
       if (!final) { onDraft(text); return; }
+      const cue = sensing && !isStop && !overlap && now >= echoUntil ? meter.take(now) : null;
       endInput();
       // A final stop command also withdraws permission for future initiatives.
       // An interim "stop" might become a longer sentence.
       if (isStop) onStopCommand?.();
-      else onTurn(text.trim());
+      else onTurn(text.trim(), cue);
     }
     const hooks = {
       signal, onTranscript: hear, onError: fail, onStatus() {},
@@ -362,16 +367,28 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
         if (signal.aborted) return;
         began = performance.now();
         overlap = speaking;
+        meter?.reset();
+        sensing = !!meter && !overlap && began >= echoUntil;
         yielded = false;
         if (speaking) duck();
         else onActivity?.();
       },
-      onLevel: level => {
-        if (signal.aborted || !(level > .025)) return;
+      onLevel: (level, samples, rate) => {
+        if (signal.aborted) return;
+        const now = performance.now();
+        if (sensing) {
+          if (speaking || now < echoUntil) {
+            sensing = false;
+            meter.reset();
+          } else if (samples instanceof Float32Array && Number.isFinite(rate) && rate > 0) {
+            const point = level >= .008 && measurePitch(samples, rate);
+            meter.read(now, level, point?.pitch);
+          }
+        }
+        if (!(level > .025)) return;
         if (speaking) return duck();
         // Only guard silence. Ignore the speaker tail and coalesce frequent
         // meter readings, while still reporting sustained speech before ASR.
-        const now = performance.now();
         if (now < echoUntil || now < nextMeterNotice) return;
         nextMeterNotice = now + 250;
         onActivity?.();
@@ -380,7 +397,15 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
     try {
       if (api) {
         const ctx = audioContext();
-        const release = await api.input.startMic({...hooks, ctx, mode: browser ? 'browser' : 'local'});
+        if (meter) {
+          if (ctx.state === 'suspended') await ctx.resume();
+          const analysis = await api.load('melody').catch(() => null);
+          if (signal.aborted) return;
+          measurePitch = analysis?.measurePitch;
+          if (typeof measurePitch !== 'function')
+            return fail('Pitch analysis unavailable. Turn off voice attunement to use the mic.');
+        }
+        const release = await api.input.startMic({...hooks, ctx, withPitch:!!meter, mode: browser ? 'browser' : 'local'});
         if (signal.aborted) release?.();
         else if (release) signal.addEventListener('abort', release, {once: true});
       } else await nativeMic(env, browser, hooks);

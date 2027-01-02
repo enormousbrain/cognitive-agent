@@ -1,0 +1,8 @@
+#attunement label { display:flex; align-items:baseline; gap:8px; font-size:14px; margin-top:10px }
+#attunement input { margin:0; flex-shrink:0 }
+#tone-examples { display:flex; gap:6px; flex-wrap:wrap }
+#tone-examples button { flex:1; min-height:40px; padding:7px; white-space:nowrap }
+#tone-examples button[aria-pressed=true] { color:var(--mint); border-color:currentColor }
+#tone-report { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums }
+#tone-delivery { color:var(--mint) }
+#tone-change { white-space:pre-line }
