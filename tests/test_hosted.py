@@ -48,6 +48,8 @@ class Hosted(unittest.TestCase):
                              for p in dest.rglob("*")))
             config = json.loads((dest/"vercel.json").read_text())
             self.assertTrue(all(row["source"].startswith("/entities") for row in config["rewrites"]))
+            self.assertIn("stripe==17.2.0", (dest / "requirements.txt").read_text())
+            self.assertIn("/entities/stripe/webhook", [row["source"] for row in config["rewrites"]])
             self.assertIn("frame-ancestors 'none'", str(config))
             subprocess.run([sys.executable, "-BE", "-c", "from api.hosted import handler"],
                            cwd=folder, check=True)
@@ -123,3 +125,41 @@ class Hosted(unittest.TestCase):
             self.assertIn("error",data)
             self.assertEqual(db.call_count,3)
             self.assertTrue(all(c.args[0]=="key_describe" for c in db.call_args_list))
+
+    def test_billing_only_for_current_session_and_disabled_by_default(self):
+        headers = {"Origin": hosted.ORIGIN, "Cookie": hosted.COOKIE + "=ebc_" + "s" * 43}
+        status = {"action": "billing", "account": "one"}
+        self.request(body=status, status=401, Origin=hosted.ORIGIN)
+        self.request(body=status, status=403, Cookie=headers["Cookie"])
+        with patch.object(hosted, "rpc", return_value={"user": {"id": "another"}}) as db:
+            for action in ("billing", "checkout", "portal"):
+                self.request(body=dict(status, action=action), status=401, **headers)
+            self.assertEqual([call.args[0] for call in db.call_args_list], ["auth_session"] * 3)
+        def fake(op, args):
+            self.assertEqual(set(args), {"who"})
+            self.assertNotIn("ebc_", args["who"])
+            if op == "auth_session":
+                return {"user": {"id": "one"}}
+            self.assertEqual(op, "billing_status")
+            return {"enabled": False, "plan": "beta", "review": False, "customer": "private"}
+        with patch.object(hosted, "rpc", side_effect=fake), patch.dict(hosted.os.environ, {}, clear=True):
+            result, cookie = self.request(body=status, **headers)
+            self.assertEqual(result, dict(enabled=False, plan="beta", review=False, portal=False, checkout=False))
+            self.assertIsNone(cookie)
+            self.request(body=dict(status, action="checkout"), status=503, **headers)
+            self.request(body=dict(status, action="portal", customer="other"), status=400, **headers)
+
+    def test_webhook_requires_only_raw_signed_payload_and_is_inert_without_config(self):
+        path = "/entities/stripe/webhook"
+        raw = b'{ "a" : 1 }\n'
+        self.request(path, status=405)
+        with patch.dict(hosted.os.environ, {}, clear=True), patch.object(hosted, "rpc") as db:
+            self.request(path, raw, 503)
+            db.assert_not_called()
+        with patch.object(hosted.hosted_billing, "webhook", return_value={"received": True}) as webhook:
+            self.request(path, raw, **{"Stripe-Signature": "synthetic"})
+            webhook.assert_called_once_with(raw, "synthetic", hosted.rpc)
+            self.request(path, b" " * 262145, 400)
+            self.request(path, raw, 400, **{"Content-Type": "text/plain"})
+            self.request(path, raw, 400, **{"Stripe-Signature": "first", "stripe-signature": "second"})
+            self.assertEqual(webhook.call_count, 1)

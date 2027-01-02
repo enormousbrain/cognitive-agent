@@ -25,11 +25,14 @@ async function post(body) {
   if (cloud) {
     if (!account) throw Error('Sign in to continue.');
     if (body.action === 'turn') body.request_id = crypto.randomUUID();
-    const result = await cloudPost({...body, account:account.id});
-    if (['turn','create','delete'].includes(body.action)) {
-      updateAllowance().catch(() => warning('Could not refresh account usage.'));
+    try {
+      return await cloudPost({...body, account:account.id});
+    } finally {
+      // An admitted turn can count even when the model fails.
+      if (['turn','create','delete'].includes(body.action)) {
+        updateAllowance().catch(() => warning('Could not refresh account usage.'));
+      }
     }
-    return result;
   }
   const res = await fetch(meta.hosted ? '/api/lumen' : '/api/console', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -47,7 +50,16 @@ async function task(fn) {
   $('main').inert = true;
   $('main').setAttribute('aria-busy','true');
   try { await fn(); }
-  catch (error) { warning(error.message.replaceAll('_',' ')); }
+  catch (error) {
+    const messages = {
+      turn_limit:'Turn limit reached. Check the daily meter and entity settings, or retry in a minute.',
+      provider_daily_limit:'The shared model allowance resets at midnight UTC. Choose Offline to keep experimenting.',
+      entity_limit:'You’ve reached your entity limit. Edit an existing entity to try a different setup.',
+      billing_conflict:'Your subscription changed. Refresh before trying again.',
+      billing_unavailable:'Unable to reach billing. Refresh before trying again.'
+    };
+    warning(cloud && Object.hasOwn(messages,error.message) ? messages[error.message] : error.message.replaceAll('_',' '));
+  }
   finally {
     $('main').inert = false;
     $('main').removeAttribute('aria-busy');
@@ -208,13 +220,39 @@ async function updateAllowance() {
   const {used,limit,count,capacity,plan} = await post({action:'usage'});
   if (epoch !== meterEpoch) return;
   $('allowance').hidden = false;
-  $('plan').textContent = plan === 'studio' ? 'Studio' : 'Free beta';
+  $('plan').textContent = plan === 'studio' ? 'Studio' : 'Free beta · No card required';
   $('totals').textContent = count + ' of ' + capacity + ' entities';
   $('meter').max = limit;
   $('meter').value = used;
   $('meter-label').textContent = used + ' / ' + limit + ' turns today · UTC';
 }
-if (cloud) $('refresh').onclick = () => task(updateAllowance);
+async function refreshAccount() {
+  const actions = {checkout:'https://checkout.stripe.com', portal:'https://billing.stripe.com'};
+  for (const id of Object.keys(actions)) $(id).hidden = true;
+  $('review').hidden = true;
+  await Promise.all([updateAllowance(), (async () => {
+    try {
+      const state = await post({action:'billing'});
+      if (!state.enabled) return;
+      $('review').hidden = !state.review;
+      for (const [action, origin] of Object.entries(actions)) {
+        if (!state[action]) continue;
+        $(action).hidden = false;
+        $(action).onclick = () => task(async () => {
+          hideKey();
+          const destination = new URL((await post({action})).url);
+          if (destination.origin !== origin || destination.username || destination.password) {
+            throw Error('Unable to open billing.');
+          }
+          location.assign(destination.href);
+        });
+      }
+    } catch {
+      warning('Could not load billing. Use Refresh to try again.');
+    }
+  })()]);
+}
+if (cloud) $('refresh').onclick = () => task(refreshAccount);
 
 function roster() {
   $('count').textContent = records.size;
@@ -501,7 +539,7 @@ export function loadWorkspace(user, request) {
   }
   if (cloud) {
     guide = (await import('./connect.mjs')).renderGuide;
-    await updateAllowance();
+    await refreshAccount();
   }
   if (meta.hosted) {
     for (const [name, curiosity, energy] of [['Sol',.85,.7],['Nova',.42,.52]]) {

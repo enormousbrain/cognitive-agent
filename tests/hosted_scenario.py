@@ -175,7 +175,14 @@ def relationships(db, first, second):
 
 def exercise(db, first, second, target):
     from cognitive_agent import hosted_console, hosted_keys
-    db.install("23_keys.sql")
+    db.install("23_keys.sql", "25_billing.sql")
+    state = db("billing_status", {"who": first[0]})
+    assert state["plan"] == "beta" and not state["enabled"]
+    denied(503, db, "billing_checkout", {"who": first[0]})
+    denied(503, db, "billing_apply", {"mode": "live"})
+    assert not db.value("has_function_privilege('anon', 'eb.billing(text,jsonb)', 'execute')")
+    assert not db.value("has_table_privilege('authenticated', 'eb.billing_accounts', 'select')")
+    print("Passed default free plan, locked billing gateway and DB grants")
     eid = target["id"]
 
     def key(action, actor=first, **details):
