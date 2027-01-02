@@ -8,8 +8,11 @@ from cognitive_agent import private_api, rehearsal, studio, talk
 from cognitive_agent.models import ChatCompletionsFaculty
 
 
-GATEWAY = ChatCompletionsFaculty(
-    "gemini", "https://ai-gateway.vercel.sh/v1/chat/completions", "google/gemini-3.5-flash-lite"
+GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
+# A saved entity can select a label. Only the host defines its route.
+GATEWAY_MODELS = (
+    ChatCompletionsFaculty("gemini", GATEWAY_URL, "google/gemini-3.5-flash-lite"),
+    ChatCompletionsFaculty("openai", GATEWAY_URL, "openai/gpt-4.1-mini"),
 )
 MAX_BODY = 256_000
 
@@ -45,7 +48,7 @@ class handler(BaseHTTPRequestHandler):
             if os.environ.get("VERCEL") == "1":
                 token = self.single("x-vercel-oidc-token")
             token = token or os.environ.get("VERCEL_OIDC_TOKEN")
-        return ({GATEWAY.label: GATEWAY}, token) if token else ({}, None)
+        return ({model.label: model for model in GATEWAY_MODELS}, token) if token else ({}, None)
 
     def do_GET(self):
         if self.path != "/api/lumen":

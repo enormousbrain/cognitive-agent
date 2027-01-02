@@ -5,8 +5,10 @@ const messages = {
   delivery: 'The email could not be sent. For a lab preview use your Supabase team email.',
   code: 'Enter the latest numeric code for this address. If it expired, request a new code.',
   rate: 'Email rate limit reached. Please try again later.',
+  name: 'That name is already in use. Choose another name.',
+  limit: 'This preview supports Lumen and two custom entities.',
   auth: 'Your sign-in has changed or expired. Sign in again.',
-  busy: 'Lumen is active elsewhere. End that session or wait 75 seconds after closing it.',
+  busy: 'Your Studio is active elsewhere. End that session or wait 75 seconds after closing it.',
   stale: 'Memory changed. Reopen the conversation to load the saved version.',
   lost: 'This device is no longer active. Continue privately to reconnect.',
   store: 'Memory is unavailable. Reconnect to check what was saved.',
@@ -70,6 +72,7 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
     if (!Number.isSafeInteger(state.revision) || !Number.isInteger(state.expires) ||
         !Number.isInteger(state.now) || state.expires <= state.now) throw failure('store');
     lease.revision = state.revision;
+    if (state.studio) lease.entity = state.studio.active;
     if (current !== lease) return;
     clear(lease.pulse);
     clear(lease.deadline);
@@ -83,12 +86,16 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
   }
   function owned(action, fields, signal) {
     const lease = current;
+    // Pin the recipient when queued. Never silently deliver an old turn
+    // to the new selection once its revision arrives.
+    const entity = action === 'heartbeat' ? undefined : lease?.entity;
     return sequence(async () => {
       if (!lease || lease !== current || (lease.closing && action !== 'commit')) throw failure('lost');
+      if (entity && lease.entity !== entity) throw failure('stale');
       const started = now();
       try {
         if (started >= lease.until) throw failure('lost');
-        const result = await send(action, {...fields, ...lease.claim, revision: lease.revision},
+        const result = await send(action, {...fields, ...lease.claim, entity, revision: lease.revision},
           {signal, keepalive: action === 'commit'});
         if (action !== 'turn') renew(lease, action === 'check' ? result.state : result, started);
         if (lease !== current) throw failure('lost');
@@ -143,6 +150,10 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
       return state;
     }),
     leave,
+    create: ({name, curiosity, energy, settings}) => owned('create', {name, curiosity, energy, settings}),
+    select: target => owned('select', {target}),
+    configure: settings => owned('configure', {settings}),
+    remove: () => owned('remove', {}),
     turn: ({message, model, history}, signal) => owned('turn', {message, model, history}, signal),
     commit: ({message, reply, cut, voice}) => owned('commit', {message, reply, cut,
       voice: message && !cut && reply?.trim() ? voice : undefined}),

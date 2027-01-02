@@ -157,6 +157,18 @@ class LabTests(unittest.TestCase):
             urlopen(bad)
         self.assertEqual(exc.exception.code, 400)
 
+    def test_private_registry_routes(self):
+        base = self.lab_server()
+        for route, mime in (("/private#entities", "text/html"), ("/registry.css", "text/css"),
+                            ("/registry.mjs", "application/javascript")):
+            with urlopen(base + route) as response:
+                self.assertEqual(response.headers.get_content_type(), mime)
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertTrue(response.read())
+        with self.assertRaises(HTTPError) as exc:
+            urlopen(base + "/registry.py")
+        self.assertEqual(exc.exception.code, 404)
+
     def test_private_voice_assets_and_worker_policy(self):
         base = self.lab_server()
         with urlopen(base + "/private") as response:

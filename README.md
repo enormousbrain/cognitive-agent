@@ -124,12 +124,14 @@ and a request for quiet. Enable **Initiative** to try one profile live.
 
 ### Private conversations across devices
 
-On a configured protected preview, open **Private memory** in Talk to Lumen.
-Use the same account on a laptop and phone, inspect or correct remembered
-exchanges, and let Lumen decide whether to revisit an unfinished project
-on your next visit. [Setup, privacy and the two-device trial](docs/private-lumen.md).
+On a configured protected preview, open **My entities** in Entity Studio
+or **Private memory** in Talk to Lumen. Create two entities alongside Lumen.
+Give each a different experience, change its model and voice, then sign in
+on your phone and choose **Test recall**. Each has its own editable journal,
+social confidence and learned voice. Use the updated preview on both devices.
+[Setup, privacy and the two-device trial](docs/private-lumen.md#my-entities).
 
-Choose **Let Lumen learn from its own voice** to hear how its speaking
+Choose **Adaptive** and **Learn from spoken replies** to hear how its speaking
 style changes in conversation. In **Finding my voice**, compare the same
 sentence before and after a change. [Try the voice handoff](docs/private-lumen.md#finding-my-voice).
 

@@ -194,16 +194,22 @@ class PreviewTests(unittest.TestCase):
     def test_only_fixed_gateway_and_per_request_preview_credential(self):
         injected = {"x-vercel-oidc-token": "token-marker"}
         config = self.request(**injected)
-        self.assertEqual(config["models"][-1],
-                         {"label": "gemini", "name": "google/gemini-3.5-flash-lite", "remote": True})
-        records = self.request(TURN, **injected)
-        self.assertIn("view", records[0])
-        self.assertEqual(records[1:], [{"text": "An"}, {"text": " answer."}, {"done": True}])
-        faculty = self.stream.call_args.args[0]
-        self.assertEqual(faculty.endpoint, "https://ai-gateway.vercel.sh/v1/chat/completions")
-        self.assertEqual(faculty.model, "google/gemini-3.5-flash-lite")
-        self.assertEqual(self.stream.call_args.kwargs["token"], "token-marker")
-        self.request(TURN, status=400)
+        self.assertEqual(config["models"], [
+            {"label": "mock", "name": "Offline", "remote": False},
+            {"label": "gemini", "name": "google/gemini-3.5-flash-lite", "remote": True},
+            {"label": "openai", "name": "openai/gpt-4.1-mini", "remote": True},
+        ])
+        for model in config["models"][1:]:
+            turn = dict(TURN, model=model["label"])
+            records = self.request(turn, **injected)
+            self.assertIn("view", records[0])
+            self.assertEqual(records[1:], [{"text": "An"}, {"text": " answer."}, {"done": True}])
+            faculty = self.stream.call_args.args[0]
+            self.assertEqual(faculty.endpoint, "https://ai-gateway.vercel.sh/v1/chat/completions")
+            self.assertEqual(faculty.model, model["name"])
+            self.assertEqual(self.stream.call_args.kwargs["token"], "token-marker")
+            self.request(turn, status=400)
+            self.request(dict(TURN, model=model["name"]), status=400, **injected)
         self.assertNotIn("VERCEL_OIDC_TOKEN", os.environ)
         del os.environ["VERCEL"]
         self.request(TURN, status=400, **injected)
@@ -214,7 +220,7 @@ class PreviewTests(unittest.TestCase):
         for mode in ("production", "development", ""):
             os.environ["VERCEL_ENV"] = mode
             self.request(TURN, status=400, **injected)
-        self.assertEqual(self.stream.call_count, 2)
+        self.assertEqual(self.stream.call_count, 3)
 
     def test_rejects_cross_origin_overrides_and_malformed_bodies(self):
         os.environ["VERCEL_OIDC_TOKEN"] = "token-marker"
@@ -265,13 +271,14 @@ class PackageTests(unittest.TestCase):
                 "becoming.css", "becoming.mjs", "becoming-audio.mjs",
                 "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
+                "registry.css", "registry.mjs",
                 "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
                 "entities", "studio", "becoming", "rehearsal",
-                "personal", "private_api", "private_store", "voice_memory",
+                "personal", "private_api", "private_store", "voice_memory", "registry",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})

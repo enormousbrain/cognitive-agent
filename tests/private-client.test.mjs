@@ -169,3 +169,43 @@ test('leaving cancels an unstarted return check without reserving a question', a
   assert.deepEqual(calls.map(c => c.action), ['session','attach','leave']);
   assert.equal(pending.size,0);
 });
+
+test('pin requests to the entity seen at enqueue time even across a queued Studio change', async () => {
+  const calls = [], errors = [];
+  const reply = data => new Response(JSON.stringify(data));
+  let active = 'study-lumen', revision = 0;
+  const request = async (url, opts) => {
+    const data = JSON.parse(opts.body);
+    calls.push(data);
+    if (data.action === 'session') return reply({account:'owner'});
+    if (data.action === 'leave') return reply({});
+    if (data.action !== 'attach') {
+      assert.equal(data.entity, active);
+      assert.equal(data.revision, revision++);
+    }
+    if (data.action === 'create') active = 'first';
+    if (data.action === 'select') active = data.target;
+    if (data.action === 'remove') active = 'study-lumen';
+    return reply({revision, now:1000, expires:1075, studio:{active}});
+  };
+  const api = privateClient({request, onLost:err=>errors.push(err), makeId:()=>'device'});
+  await api.session();
+  await api.attach(false);
+  try {
+    const settings = {voice:'Giant', model:'mock', rate:1.2};
+    await api.create({name:'Sol', curiosity:.7, energy:.65, settings, entity:'other', memory:'bad'});
+    assert.equal(calls.at(-1).entity,'study-lumen');
+    assert.ok(!('memory' in calls.at(-1)));
+    await api.configure({...settings, model:'gemini'});
+    const swap = api.select('study-lumen');
+    const late = api.commit({message:'unplayed',reply:'stale',cut:false});
+    await swap;
+    await assert.rejects(late, {code:'stale'});
+    assert.ok(!calls.some(x=>x.action==='commit'));
+    await api.select('first');
+    await api.remove();
+    await api.forget();
+    assert.equal(calls.at(-1).entity, 'study-lumen');
+    assert.deepEqual(errors, []);
+  } finally { await api.leave(); }
+});

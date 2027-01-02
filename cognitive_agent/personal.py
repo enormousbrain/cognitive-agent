@@ -8,10 +8,10 @@ import re
 
 from .core import advance, timestamp
 from .initiative import PRESETS, RESUME, THRESHOLD, decide, durable_feedback, requests_quiet
-from .lumen import Lumen, TOPICS, interpret
+from .lumen import Conversation, Lumen, TOPICS, interpret
 from .models import MAX_HISTORY, text_field
 from .social import _estimate
-from .study import DAY
+from .study import DAY, GOV
 
 LIMIT = 32
 MAX_BYTES = 90_000
@@ -70,7 +70,7 @@ def validate(memory):
 
 
 # Match a small set of concrete first-person projects. A quotation, a
-# suggestion from Lumen or an observation alone cannot open a thread.
+# suggestion from the entity or an observation alone cannot open a thread.
 PLAN = re.compile(
     r"^(?:(?:i'm|i am) (?:going to |planning to |about to )?|i'll |i will |i plan to )"
     r"(?P<verb>try|trying|test|testing|build|building|make|making|prototype|prototyping|"
@@ -205,6 +205,87 @@ def history(memory):
     return [(item["message"], item["reply"]) for item in validate(memory)["entries"][-MAX_HISTORY:]]
 
 
+# These are observations about this relationship, never proof of identity.
+# Extract from the editable journal on demand so a correction, deletion or
+# expired entry cannot leave an independent copy of the old detail behind.
+INTRO = re.compile(
+    r"^(?:(?:hello|hi|hey)[, ]+)?(?:please call me|call me|my name is|my name's) "
+    r"(?P<name>[^\W\d_]+(?:['’-][^\W\d_]+)*(?: [^\W\d_]+(?:['’-][^\W\d_]+)*){0,2}?)"
+    r"(?:[.,!;]+ *(?:and )?| and |$)", re.I)
+NOTE = re.compile(r"^(?:please )?remember (?:that )?", re.I)
+EXPERIENCE = re.compile(
+    r"^(?:i (?:built|made|designed|wrote|found|learned|recorded|tried|tested|finished|"
+    r"like|love|enjoy|prefer|play|have)|my (?:favou?rite|project|robot|song)) ", re.I)
+NAME_PROBE = re.compile(
+    r"(?:what(?:'s| is) my name|(?:do you (?:know|remember)|can you remember) my name|"
+    r"what (?:do you|did i (?:ask|tell) you to) call me|who am i)")
+DETAIL_PROBE = re.compile(
+    r"(?:what did (?:we (?:talk about|discuss)|i (?:tell you|ask you to remember))|"
+    r"what were we (?:talking about|working on)|where did we leave off)(?: last time)?")
+PERSON_PROBE = re.compile(
+    r"(?:(?:do you |can you )?(?:still )?remember me|do you know me|"
+    r"what do you remember(?: about me)?|what do you know about me)")
+
+
+def recognition(memory):
+    """Return a preferred name and one source-grounded, user-authored detail."""
+    name = note = experience = None
+    for item in validate(memory)["entries"]:
+        if not item["message"] or item["cut"]:
+            continue
+        text = " ".join(item["message"].split())
+        normalized = text.replace("’", "'")
+        if re.match(r"(?:please )?(?:forget|(?:don't|do not|never) (?:remember|mention))\b",
+                    normalized, re.I):
+            name = note = experience = None
+            continue
+        if re.search(r"\b(?:don't|do not|stop|never) call(?:ing)? me\b", normalized, re.I):
+            name = None
+            continue
+        intro = INTRO.match(normalized)
+        # Remove the explicit naming cue before checking for sensitive
+        # content. `call me` elsewhere is still excluded by PRIVATE.
+        if "?" in text or requests_quiet(text) or PRIVATE.search(INTRO.sub(r"\g<name> ", normalized)):
+            continue
+        if intro:
+            preferred = text[slice(*intro.span("name"))]
+            if len(preferred) <= 40 and not re.search(
+                    r"\b(?:a|an|the|if|when|later|once|tomorrow|back|after|at|on|not|please|maybe|now)\b",
+                    preferred, re.I):
+                name = preferred
+            text = text[intro.end():]
+        for clause in re.split(r"[.!;] +", text.rstrip(".!;")):
+            explicit = NOTE.match(clause)
+            if explicit:
+                clause = clause[explicit.end():]
+            if not re.fullmatch(r"[\w'’ ,\-]{3,120}", clause):
+                continue
+            if explicit:
+                note = clause
+            elif EXPERIENCE.match(clause) or _project(clause):
+                experience = clause
+    return {"name": name, "experience": note or experience}
+
+
+def recall_reply(memory, message):
+    """Answer a narrow personal probe here, including when there is no evidence."""
+    query = " ".join(_text(message).casefold().replace("’", "'").split()).rstrip("?.!")
+    ask_name, ask_detail = NAME_PROBE.fullmatch(query), DETAIL_PROBE.fullmatch(query)
+    if not (ask_name or ask_detail or PERSON_PROBE.fullmatch(query)):
+        return None
+    known = recognition(memory)
+    if ask_name and not known["name"]:
+        return "I don't have a name for you here yet. What should I call you?"
+    if ask_detail and not known["experience"]:
+        return "I don't have a specific detail to recall yet. What should we pick up?"
+    reply = []
+    if known["name"] and not ask_detail:
+        reply.append(f"I know you as {known['name']}.")
+    if known["experience"] and not ask_name:
+        reply.append(f"You told me, “{known['experience']}.”")
+    return " ".join(reply) or "I don't have a name or shared detail to recall yet. What should I call you?"
+
+
 def _advance(lumen, elapsed):
     # Reflections are finite. Even the strongest interest decays below .20
     # in 12 days. Three weeks leave ample half-day slots for all six topics.
@@ -219,9 +300,9 @@ def _advance(lumen, elapsed):
     lumen._goals()
 
 
-def _replay(memory, now):
+def _replay(memory, now, profile=None):
     timestamp(now)
-    lumen = Lumen(classify=_classify)
+    lumen = Lumen(classify=_classify) if profile is None else Conversation(profile, GOV, classify=_classify)
     entries = memory["entries"]
     last = entries[0]["at"] if entries else now
     turns, projects = [], []
@@ -245,8 +326,8 @@ def _replay(memory, now):
     return lumen, turns, projects
 
 
-def entity(memory, now):
-    return _replay(validate(memory), now)[0]
+def entity(memory, now, *, profile=None):
+    return _replay(validate(memory), now, profile)[0]
 
 
 def _confidence(turns):
@@ -256,9 +337,9 @@ def _confidence(turns):
                      PRESETS["balanced"]["confidence"])["confidence"]
 
 
-def inspect(memory, now):
+def inspect(memory, now, *, profile=None):
     saved = validate(memory)
-    lumen, turns, projects = _replay(saved, now)
+    lumen, turns, projects = _replay(saved, now, profile)
     pending = {key for key, _ in projects}
     entries = [{**{k: item[k] for k in ("id", "at", "message", "reply", "cut")},
                 "open": item["id"] in pending} for item in saved["entries"]]
@@ -266,11 +347,11 @@ def inspect(memory, now):
             "quiet": saved["quiet"]}
 
 
-def decide_return(memory, now, quiet):
+def decide_return(memory, now, quiet, *, profile=None):
     """Only a private, foreground return can call this policy. No dispatch here."""
     _require(type(quiet) is int and 0 <= quiet <= 60)
     saved = validate(memory)
-    lumen, turns, projects = _replay(saved, now)
+    lumen, turns, projects = _replay(saved, now, profile)
     traits = dict(PRESETS["balanced"], confidence=_confidence(turns))
     hold = {"action": "hold", "question": "", "topic": "", "reason": "No unfinished project.",
             "score": 0., "threshold": THRESHOLD, "terms": {}, "delay": 0, "retry": None}
@@ -294,6 +375,6 @@ def decide_return(memory, now, quiet):
     return max(proposals, key=lambda d: d["score"])
 
 
-def can_check(memory, now):
+def can_check(memory, now, *, profile=None):
     """A return can warrant deliberation even if Lumen later chooses silence."""
-    return decide_return(memory, now, 0)["action"] in ("wait", "reflect", "speak")
+    return decide_return(memory, now, 0, profile=profile)["action"] in ("wait", "reflect", "speak")

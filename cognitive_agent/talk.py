@@ -188,7 +188,7 @@ def prepare(data, faculties):
     return entity, None if key == "mock" else faculty
 
 
-def records(entity, faculty, data, cancelled, token=None):
+def records(entity, faculty, data, cancelled, token=None, *, local_reply=None):
     # First frame drives the live observer, before any network wait.
     yield {"view": entity.view()}
     if cancelled.is_set():
@@ -197,9 +197,13 @@ def records(entity, faculty, data, cancelled, token=None):
         # A generic reply might immediately ask another question. Acknowledge
         # this boundary locally, even when an external model is selected.
         yield {"text": "Understood. I’ll wait for you to continue."}
-    elif faculty is None or entity.mode in ("identity", "interests"):
+    elif entity.mode in ("identity", "interests"):
         # Identity and current interests are kernel facts. Keep these probes
         # local even when the speaker selected a remote language faculty.
+        yield {"text": entity.reply()}
+    elif local_reply is not None:
+        yield {"text": words(local_reply)}
+    elif faculty is None:
         yield {"text": entity.reply()}
     else:
         history = dialogue(data)

@@ -29,6 +29,9 @@ VOICE = {
     "heard": {"durationMs": 2150, "medianHz": 124.1, "range": 2, "finalChange": -1,
               "voiced": .629, "pauseMs": 0, "brightness": .1701},
 }
+COMET = dict(name="Comet", curiosity=.65, energy=.70,
+             settings=dict(model="mock", voice="own", rate=1.35))
+NOVA = dict(COMET, name="Nova")
 
 
 class SyntheticHost:
@@ -168,6 +171,10 @@ class PrivateAPITests(unittest.TestCase):
         self.assertEqual(state["entries"][0]["message"], PLAN)
         self.assertEqual(state["now"] - state["entries"][0]["at"], 3 * DAY)
         return phone
+
+    def studio(self, action, device, state, status=200, **options):
+        return self.post(action, status, **device, revision=state["revision"],
+                         entity=state["studio"]["active"], **options)
 
     def test_auth_is_separate_from_access_to_the_preview(self):
         self.assertEqual(self.post("session"), {"enabled": True, "email": None})
@@ -364,3 +371,163 @@ class PrivateAPITests(unittest.TestCase):
                 self.assertNotIn("medianHz", str(args))
             self.post("turn", 400, **laptop, revision=1, message="x", history=True, model="gemini", turns=[])
             self.assertEqual(stream.call_count, 2)
+
+    @patch.dict(os.environ, {"VERCEL_OIDC_TOKEN": "synthetic-gateway"})
+    @patch.object(talk, "stream_reply", return_value=["Interesting."])
+    def test_two_entities_swap_providers_and_voices_then_resume_on_a_phone(self, stream):
+        laptop = self.start(voice=VOICE)
+        initial = self.post("attach", **laptop, allow=False)
+        bright = dict(model="gemini", voice="Moth", rate=1.45)
+        deep = dict(model="openai", voice="Giant", rate=1.10)
+        first = dict(COMET, settings=bright)
+        second = dict(NOVA, settings=deep)
+        comet = self.studio("create", laptop, initial, **first)
+        self.assertFalse(comet["entries"])
+        self.assertEqual(comet["voice"]["count"], 0)
+        text = "Call me Mira. Remember that I built a marimba."
+        frames = self.studio("turn", laptop, comet, model="gemini", history=False, message=text)
+        self.assertEqual(frames[1]["text"], "Interesting.")
+        self.assertEqual(stream.call_args.args[0].label, "gemini")
+        self.assertEqual(stream.call_args.args[1]["name"], "Comet")
+        comet = self.studio("commit", laptop, comet, message=text, reply=frames[1]["text"], cut=False,
+                            voice=VOICE)
+        self.assertEqual(comet["voice"]["count"], 0)  # preset cannot teach the learned voice
+        nova = self.studio("create", laptop, comet, **second)
+        self.assertNotIn("marimba", json.dumps(nova))
+        nova = self.studio("commit", laptop, nova, message="Call me River. I’m growing basil.",
+                           reply="How tall is it?", cut=False)
+        nova = self.studio("configure", laptop, nova, settings=bright)
+        comet_id, nova_id = comet["studio"]["active"], nova["studio"]["active"]
+        self.assertNotEqual(comet_id, nova_id)
+        selected = self.studio("select", laptop, nova, target=comet_id)
+        saved = self.studio("configure", laptop, selected, settings=deep)
+        self.assertEqual(saved["entries"], comet["entries"])
+        self.post("leave", **laptop)
+        self.host.now += 3 * DAY
+        phone = self.login()
+        restored = self.post("attach", **phone, allow=False)
+        self.assertEqual(restored["studio"], saved["studio"])
+        by_id = {item["id"]: item for item in restored["studio"]["entities"]}
+        self.assertEqual(by_id[comet_id]["settings"], deep)
+        self.assertEqual(by_id[nova_id]["settings"], bright)
+        self.assertEqual(restored["entries"], comet["entries"])
+        self.assertNotIn("basil", json.dumps(restored))
+        self.assertNotIn("wider feet", json.dumps(restored))
+        for share in (False, True):
+            self.studio("turn", phone, restored, model="openai", history=share, message="How does it work?")
+            faculty, cue, dialogue = stream.call_args.args[:3]
+            self.assertEqual((faculty.label, cue["name"]), ("openai", "Comet"))
+            self.assertEqual(dialogue, [(text, "Interesting.")] if share else [])
+            self.assertNotIn("basil", str(stream.call_args))
+            self.assertNotIn("wider feet", str(stream.call_args))
+            self.assertNotIn("recognition", cue)
+        stream.reset_mock()
+        for target, person, detail in ((comet_id, "Mira", "marimba"), (nova_id, "River", "basil")):
+            restored = self.studio("select", phone, restored, target=target)
+            model = by_id[target]["settings"]["model"]
+            identity = self.studio("turn", phone, restored, model=model, history=False,
+                                   message="What's your name?")
+            self.assertIn(by_id[target]["name"], identity[1]["text"])
+            frames = self.studio("turn", phone, restored, model=model, history=False,
+                                 message="Do you remember me?")
+            self.assertIn(person, frames[1]["text"])
+            self.assertIn(detail, frames[1]["text"])
+        stream.assert_not_called()
+
+    @patch.dict(os.environ, {"VERCEL_OIDC_TOKEN": "synthetic-gateway"})
+    @patch.object(talk, "stream_reply")
+    def test_only_matching_entity_lease_revision_and_configured_model_can_act(self, stream):
+        laptop = self.start()
+        initial = self.post("attach", **laptop, allow=False)
+        settings = dict(COMET["settings"], model="gemini")
+        state = self.studio("create", laptop, initial, **dict(COMET, settings=settings))
+        queued = dict(message="Delayed", reply="Too late.", cut=False)
+        old = initial["studio"]["active"]
+        new = state["studio"]["active"]
+        revision = state["revision"]
+        self.studio("commit", laptop, initial, 409, **queued)
+        # Pairing old receipts with the latest revision must still fail.
+        for scope in ({}, {"entity": old}):
+            for action, options in (("commit", queued), ("forget", {}),
+                                    ("turn", dict(message="Hi", model="gemini", history=True))):
+                self.post(action, 409, **laptop, **scope, revision=revision, **options)
+        for invalid in ("openai", "unknown"):
+            self.studio("turn", laptop, state, 400, model=invalid, history=False, message="Hi")
+        for bad in (dict(model="unknown"), dict(endpoint="https://example.invalid"), dict(voice="unknown")):
+            self.studio("configure", laptop, state, 400, settings={**settings, **bad})
+        self.assertEqual(self.post("attach", **laptop, allow=False), state)
+        stream.assert_not_called()
+        self.host.now += 76
+        phone = self.login()
+        current = self.post("attach", **phone, allow=False)
+        self.studio("commit", laptop, current, 409, **queued)
+        other = self.login("other@example.invalid")
+        self.studio("forget", phone, current, 401)
+        isolated = self.post("attach", **other, allow=False)
+        self.assertNotIn(new, json.dumps(isolated))
+        self.studio("select", other, isolated, 409, target=new)
+        self.post("commit", 409, **other, revision=isolated["revision"], entity=new, **queued)
+
+    def test_disconnected_model_survives_voice_edit_but_cannot_receive_a_turn(self):
+        laptop = self.start()
+        initial = self.post("attach", **laptop, allow=False)
+        old = dict(COMET["settings"], model="openai")
+        with patch.dict(os.environ, {"VERCEL_OIDC_TOKEN": "synthetic-gateway"}):
+            state = self.studio("create", laptop, initial, **dict(COMET, settings=old))
+        updated = dict(old, voice="Giant")
+        state = self.studio("configure", laptop, state, settings=updated)
+        self.assertEqual(state["studio"]["entities"][-1]["settings"], updated)
+        self.studio("turn", laptop, state, 400, model="openai", message="Hi", history=False)
+        frames = self.studio("turn", laptop, state, model="mock", message="Hi", history=False)
+        self.assertIn("Comet", frames[1]["text"])
+
+    def test_unfinished_return_cannot_be_redirected_to_a_different_entity(self):
+        laptop = self.start()
+        lumen = self.post("attach", **laptop, allow=False)
+        comet = self.studio("create", laptop, lumen, **COMET)
+        self.studio("commit", laptop, comet, message="I’m growing basil in a jar.", reply="Nice!", cut=False)
+        self.post("leave", **laptop)
+        self.host.now += 3 * DAY
+        phone = self.login()
+        state = self.post("attach", **phone, allow=True)
+        self.host.now += 15
+        check = self.studio("check", phone, state, quiet=15)
+        question = check["decision"]["question"]
+        self.assertIn("basil", question)
+        reserved = check["state"]
+        self.studio("select", phone, reserved, 409, target=lumen["studio"]["active"])
+        self.post("commit", 409, **phone, entity=lumen["studio"]["active"], revision=reserved["revision"],
+                  message=None, reply=question, cut=False)
+        saved = self.studio("commit", phone, reserved, message=None, reply=question, cut=False)
+        self.assertEqual(saved["entries"][-1]["reply"], question)
+        restored = self.studio("select", phone, saved, target=lumen["studio"]["active"])
+        self.assertEqual(restored["entries"], lumen["entries"])
+
+    def test_reset_edit_forget_and_remove_are_scoped_and_restore_legacy_shape(self):
+        laptop = self.start(voice=VOICE)
+        initial = self.post("attach", **laptop, allow=False)
+        legacy = deepcopy(self.host.rows[laptop["account"]]["data"])
+        comet = self.studio("create", laptop, initial, **COMET)
+        comet = self.studio("commit", laptop, comet, message="Call me Mira.", reply="Hi!", cut=False,
+                            voice=VOICE)
+        nova = self.studio("create", laptop, comet, **NOVA)
+        nova = self.studio("commit", laptop, nova, message="Call me Sky.", reply="Hi!", cut=False,
+                           voice=VOICE)
+        self.assertEqual(nova["voice"]["count"], 1)
+        reset = self.studio("reset_voice", laptop, nova)
+        self.assertEqual(reset["voice"]["count"], 0)
+        self.assertEqual(reset["entries"], nova["entries"])
+        fixed = self.studio("edit", laptop, reset, id="1", text="Call me Atlas.")
+        self.assertEqual(fixed["studio"]["recognition"]["name"], "Atlas")
+        cleared = self.studio("forget", laptop, fixed)
+        self.assertFalse(cleared["entries"])
+        self.assertIsNone(cleared["studio"]["recognition"]["name"])
+        lumen = self.studio("remove", laptop, cleared)
+        self.assertEqual(lumen["entries"], initial["entries"])
+        self.studio("select", laptop, lumen, 409, target=nova["studio"]["active"])
+        other = self.studio("select", laptop, lumen, target=comet["studio"]["active"])
+        self.assertEqual(other["entries"], comet["entries"])
+        self.assertEqual(other["voice"], comet["voice"])
+        final = self.studio("remove", laptop, other)
+        self.assertEqual(final["studio"], initial["studio"])
+        self.assertEqual(self.host.rows[laptop["account"]]["data"], legacy)

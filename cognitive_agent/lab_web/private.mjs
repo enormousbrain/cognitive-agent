@@ -1,5 +1,7 @@
 import {createAudio} from './lumen-audio.mjs';
 import {audition, decision as voiceDecision, describe, evidence, original, plan, sample} from './voice-development.mjs';
+import {setupChoices, restoreChoices, renderStudio, clearStudio, selected, settings, creation, resetForm}
+  from './registry.mjs';
 
 // One opportunity per private attachment. The trial clock never runs here.
 // An in-flight check may already have reserved a question. Cancel delivery,
@@ -117,16 +119,17 @@ function showView(view) {
 }
 
 function message(label, text) {
-  const line = node('div', '', label === 'You' ? 'you' : 'lumen');
+  const user = label === 'You';
+  const line = node('div', '', user ? 'you' : 'lumen');
   const body = node('p', text);
-  line.append(node('small', label), body);
+  line.append(node('small', user ? label : session.entity.name + (label === 'follow' ? ' · Follow-up' : '')), body);
   $('log').append(line);
   $('log').scrollTop = $('log').scrollHeight;
   return body;
 }
 
 function voicePlan(automatic = false) {
-  return plan({own:$('voice').value === 'own', recipe:session?.voice?.recipe,
+  return plan({own:config.instrument && $('voice').value === 'own', recipe:session?.voice?.recipe,
     preset:$('voice').value, rate:Number($('speed').value), learn:$('learning').checked, automatic});
 }
 
@@ -193,23 +196,26 @@ function showVoice(voice) {
 function voiceControls(busy) {
   if (!session?.voice) return;
   const {count} = session.voice;
-  const own = $('voice').value === 'own';
+  const own = config.instrument && $('voice').value === 'own';
   $('manual-rate').hidden = own;
-  $('learning').disabled = !!active || !own;
+  $('learning').disabled = busy || !own;
   $('reset-voice').disabled = busy;
   $('audition-note').textContent = !config.instrument ? '' : listening || requesting ?
     'Stop the mic to compare voices.' : '“I want to try that again.” Recreated here without saving a turn.';
-  for (const button of document.querySelectorAll('#listen button, #changes button')) {
+  for (const button of document.querySelectorAll('#listen button, #changes button, #preview-voice')) {
     button.disabled = busy || listening || requesting;
     button.setAttribute('aria-pressed', String(button === preview?.button));
   }
   $('voice-status').textContent = !config.instrument ? 'Learning needs Organism audio.' :
-    !own ? 'Manual voice this visit. Select Lumen’s voice in Settings to resume.' :
+    !own ? 'Saved preset. Select Adaptive to use the learned voice.' :
     !$('learning').checked ? (count ? 'Saved voice restored. Learning is off.' : 'Learning is off.') :
     session.skipped || voiceDecision(session.voice);
 }
 
 function update(state, redraw = false) {
+  session.entity = selected(state.studio);
+  const name = session.entity.name;
+  renderStudio(state.studio, target => changeStudio('select', target));
   session.voice = state.voice;
   showVoice(state.voice);
   showView(state.view);
@@ -220,7 +226,7 @@ function update(state, redraw = false) {
     const {message: input, reply, cut, open, at} = entry;
     if (redraw) {
       if (input !== null) message('You', input);
-      if (reply || cut) message(input === null ? 'Lumen · Follow-up' : 'Lumen', reply + (cut ? ' …' : ''));
+      if (reply || cut) message(input === null ? 'follow' : 'answer', reply + (cut ? ' …' : ''));
     }
     const card = node('article', '');
     const date = new Date(at * 1000).toLocaleString([], {
@@ -241,7 +247,7 @@ function update(state, redraw = false) {
   }
   $('empty').hidden = !!$('log').childElementCount;
   $('forget').hidden = !state.entries.length;
-  receipt(state.entries.length ? 'Saved · Revision ' + state.revision : 'No exchanges saved');
+  receipt(name + ' · ' + state.entries.length + ' saved · Revision ' + state.revision);
   controls();
 }
 
@@ -258,10 +264,11 @@ function controls() {
   $('mic').setAttribute('aria-pressed', String(listening || requesting));
   $('mic').title = listening || requesting ? 'Stop microphone' : 'Start microphone';
   $('mic').setAttribute('aria-label', $('mic').title);
-  $('service').disabled = listening || requesting;
-  for (const key of ['sound','voice','speed','model','history']) $(key).disabled = !!active;
-  for (const button of document.querySelectorAll('#entries button,#forget')) button.disabled = busy;
-  for (const id of ['mic','send','message']) $(id).disabled = !!editing;
+  $('service').disabled = listening || requesting || busy;
+  for (const key of ['sound','voice','speed','model','history']) $(key).disabled = busy;
+  for (const button of document.querySelectorAll('#entries button,#forget,#new-entity,#roster button,#remove,#probe'))
+    button.disabled = busy;
+  for (const id of ['mic','send','message']) $(id).disabled = !!(editing || session?.changing);
   const remote = config.models.find(m => m.label === $('model').value)?.remote;
   $('share').hidden = !remote;
   $('privacy').textContent = remote
@@ -282,7 +289,7 @@ function disarm() {
   session.pending = pause.cancel();
   session.pause = null;
   $('silence').hidden = true;
-  decision('Quiet', 'Lumen will wait for you to continue.');
+  decision('Quiet', session.entity.name + ' will wait for you to continue.');
 }
 
 function guard(s) {
@@ -290,7 +297,7 @@ function guard(s) {
     !$('message').value && !$('draft').textContent && $('options').hidden;
   if (!allowed()) return;
   $('silence').hidden = false;
-  decision('Listening', 'Lumen is waiting for a quiet moment to consider a follow-up.');
+  decision('Listening', session.entity.name + ' is waiting for a quiet moment to consider a follow-up.');
   s.pause = returnPause({
     allowed, check: quiet => client.check(quiet),
     decide({decision: d, state}) {
@@ -425,7 +432,7 @@ function queue(turn, flush) {
 }
 
 function send(text) {
-  if (!session || !text.trim() || editing) return;
+  if (!session || !text.trim() || editing || session.changing) return;
   endPreview();
   if (text.length > 1000) { warn('Please use a shorter message.'); return; }
   disarm();
@@ -445,7 +452,7 @@ async function reply(input, question = '') {
   const turn = active = {
     plan:settings,
     message:input, accepted:automatic, status:automatic ? 'Following up' : 'Thinking…',
-    node:message(automatic ? 'Lumen · Follow-up' : 'Lumen', ''),
+    node:message(automatic ? 'follow' : 'answer', ''),
     reply:'', received:question, buffer:question, controller:new AbortController(),
     delivery:automatic ? 'curious' : 'neutral', playing:Promise.resolve()
   };
@@ -457,7 +464,8 @@ async function reply(input, question = '') {
     if (!automatic) {
       await s.pending;
       if (turn !== active) return;
-      const response = await client.turn({message:input, model:$('model').value,
+      const model = config.models.find(m => m.label === $('model').value);
+      const response = await client.turn({message:input, model:model?.label || 'mock',
         history:$('history').checked}, turn.controller.signal);
       for await (const frame of frames(response)) {
         if (turn !== active) return;
@@ -487,6 +495,75 @@ async function reply(input, question = '') {
   }
 }
 
+function restoreEntity(state, {attach = false, configure = false} = {}) {
+  const next = selected(state.studio);
+  if (!configure) {
+    $('message').value = '';
+    $('draft').textContent = $('renderer').textContent = '';
+    $('voice-details').open = $('profile').open = false;
+    $('options').hidden = true;
+    $('settings').setAttribute('aria-expanded','false');
+  }
+  // Settings travel. History sharing, voice learning and microphone
+  // permission never transfer to another entity or a different provider.
+  const switched = !attach && (!configure || next.settings.model !== session.entity?.settings.model);
+  if (switched) $('service').checked = false;
+  if (switched || next.settings.voice !== 'own') $('learning').checked = false;
+  if (!$('learning').checked) audio.stopObservation();
+  session.skipped = '';
+  warn(restoreChoices(next, config));
+  update(state, !configure);
+}
+
+function newEntity() {
+  if (!session || active || editing || session.writing) return;
+  endPreview();
+  disarm();
+  audio.stopMic();
+  resetForm();
+  editing = {kind:'create'};
+  $('creator').showModal();
+  $('new-name').focus();
+  controls();
+}
+
+async function changeStudio(action, payload) {
+  const s = session, create = action === 'create', configure = action === 'configure';
+  if (!s || active || s.writing || (editing && !create)) return;
+  endPreview();
+  disarm();
+  audio.stopMic();
+  s.changing = s.writing = true;
+  $('create').disabled = $('dismiss').disabled = true;
+  receipt(configure ? 'Saving preferences…' : 'Opening conversation…', true);
+  controls();
+  try {
+    // Settle any reserved follow-up under the old entity and revision.
+    await s.pending;
+    if (s !== session) return;
+    const state = await client[action](payload);
+    if (s !== session) return;
+    if (create) clearEdit();
+    restoreEntity(state, {configure});
+    decision('Quiet', 'Waiting for you to continue.');
+  } catch (error) {
+    if (s !== session) return;
+    if (create) $('create-error').textContent = error.code === 'invalid' ?
+      'Check the name and choose an available model and voice.' : error.message;
+    else {
+      restoreChoices(s.entity, config);
+      warn(error.message);
+    }
+    receipt('No changes saved', true);
+  } finally {
+    $('create').disabled = $('dismiss').disabled = false;
+    if (s === session) {
+      s.changing = s.writing = false;
+      controls();
+    }
+  }
+}
+
 function edit(kind, entry) {
   if (editing || active || !session || session.writing) return;
   endPreview();
@@ -494,23 +571,30 @@ function edit(kind, entry) {
   audio.stopMic();
   editing = {kind, entry};
   const correct = kind === 'correct';
-  $('edit-title').textContent = kind === 'voice' ? 'Reset Lumen’s voice?' : correct ? 'Correct your message' :
-    entry ? 'Forget this exchange?' : 'Forget all exchanges?';
-  $('edit-note').textContent = kind === 'voice'
+  const name = session.entity.name;
+  $('edit-title').textContent = kind === 'remove' ? 'Delete ' + name + '?' :
+    kind === 'voice' ? 'Reset the voice for ' + name + '?' : correct ? 'Correct your message' :
+    entry ? 'Forget this exchange?' : 'Forget all exchanges with ' + name + '?';
+  $('edit-note').textContent = kind === 'remove' ?
+    'This permanently deletes this entity, its conversation, preferences and learned voice on all devices. Other entities stay intact.' : kind === 'voice'
     ? 'Delete all voice measurements and preferences across your devices and pause learning here. Your conversation stays saved.'
     : entry
-      ? 'This resets Lumen’s learned voice and removes all replies from this point on. Your later messages stay saved. You cannot undo this.'
-      : 'This deletes saved exchanges, voice preferences and relationship history on all devices. You cannot undo this.';
+      ? 'This resets the learned voice and removes all replies from this point on. Your later messages stay saved. You cannot undo this.'
+      : 'This clears the conversation, learned voice and relationship history for this entity on all devices. The entity and its settings stay saved.';
   $('correction').hidden = !correct;
   $('correction').value = correct ? entry.message : '';
-  $('confirm').textContent = correct ? 'Save correction' : kind === 'voice' ? 'Reset voice' : 'Forget';
+  $('confirm').textContent = kind === 'remove' ? 'Delete entity' :
+    correct ? 'Save correction' : kind === 'voice' ? 'Reset voice' : 'Forget';
   $('confirm').classList.toggle('erase', !correct);
   $('editor').showModal();
   controls();
 }
 
 function clearEdit() {
+  if ($('creator').open) $('creator').close();
   if ($('editor').open) $('editor').close();
+  $('edit-title').textContent = $('edit-note').textContent = '';
+  resetForm();
   $('correction').value = '';
   editing = null;
   if (session) controls();
@@ -529,7 +613,8 @@ async function saveEdit(event) {
   try {
     await s.pending;
     if (session !== s) return;
-    const state = await (kind === 'voice' ? client.resetVoice() : entry ? client.edit(entry.id, text) : client.forget());
+    const state = await (kind === 'remove' ? client.remove() :
+      kind === 'voice' ? client.resetVoice() : entry ? client.edit(entry.id, text) : client.forget());
     if (session !== s) return;
     $('learning').checked = false;
     audio.stopObservation();
@@ -537,7 +622,7 @@ async function saveEdit(event) {
     $('voice-details').open = false;
     s.writing = false;
     clearEdit();
-    update(state, true);
+    restoreEntity(state);
     decision('Quiet', 'Memory updated. No follow-up will start during this visit.');
     warn('');
   } catch (err) {
@@ -557,6 +642,7 @@ function clearRoom() {
   }
   audio.close();
   clearEdit();
+  clearStudio();
   $('workspace').hidden = $('session').hidden = $('options').hidden = true;
   $('gate').hidden = $('guest').hidden = false;
   $('settings').setAttribute('aria-expanded','false');
@@ -626,7 +712,7 @@ async function attach() {
     }
     $('gate').hidden = $('guest').hidden = true;
     $('workspace').hidden = $('session').hidden = false;
-    update(state, true);
+    restoreEntity(state, {attach:true});
     if (allow && state.canCheck && visible()) guard(s);
     else decision('Quiet', state.quiet ? 'You asked for quiet.' : !allow ?
       'You chose to start the conversation yourself.' :
@@ -689,7 +775,24 @@ function bind() {
     document.body.classList.toggle('solo', $('observer').hidden);
     if (!$('observer').hidden && innerWidth <= 740) $('observer').scrollIntoView({block:'start'});
   };
-  $('model').onchange = () => { $('history').checked = false; controls(); };
+  $('new-entity').onclick = newEntity;
+  $('dismiss').onclick = clearEdit;
+  $('creator').oncancel = event => {
+    event.preventDefault();
+    if (!session?.writing) clearEdit();
+  };
+  $('create-form').onsubmit = event => {
+    event.preventDefault();
+    changeStudio('create', creation());
+  };
+  $('remove').onclick = () => edit('remove');
+  $('probe').onclick = () => {
+    if ($('message').value) { $('message').focus(); return; }
+    send('Do you remember me?');
+    if (innerWidth <= 740) $('log').scrollIntoView({block:'center'});
+  };
+  $('preview-voice').onclick = () => hear($('preview-voice'), voicePlan());
+  $('model').onchange = $('voice').onchange = $('speed').onchange = () => changeStudio('configure', settings());
   $('history').onchange = controls;
   $('speed').oninput = () => { $('rate').textContent = Number($('speed').value).toFixed(2) + '×'; };
   $('develop').onchange = () => {
@@ -698,7 +801,7 @@ function bind() {
   $('aloud').onchange = () => {
     if (!$('aloud').checked) $('develop').checked = false;
   };
-  $('sound').onchange = $('voice').onchange = $('learning').onchange = async event => {
+  $('sound').onchange = $('learning').onchange = async event => {
     activity();
     if (event.target === $('learning') && $('learning').checked) $('sound').checked = true;
     if (!$('sound').checked || $('voice').value !== 'own') $('learning').checked = false;
@@ -768,15 +871,12 @@ async function boot() {
         const policy = await import('/organism/conversation-policy.mjs');
         takePhrase = policy.takePhrase;
       }
-      $('voice').textContent = $('model').textContent = '';
       const instrument = device.engine === 'Organism' && device.voices.includes('Velvet');
       $('voice-consent').hidden = $('override').hidden = $('learning-choice').hidden = $('listen').hidden = !instrument;
       $('development').hidden = false;
-      if (instrument) $('voice').add(new Option('Lumen’s voice', 'own'));
-      for (const name of device.voices) $('voice').add(new Option(name, name));
-      $('voice').selectedIndex = 0;
-      $('engine').textContent = device.engine + ' voice';
-      for (const model of meta.models) $('model').add(new Option(model.name, model.label));
+      $('preview-voice').hidden = !instrument;
+      $('engine').title = device.engine + ' voice';
+      setupChoices(meta);
       config = {...meta, instrument};
     }
     account(identity);
