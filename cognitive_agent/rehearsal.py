@@ -1,4 +1,4 @@
-"""Synthetic voice practice. Only this lab accepts browser measurements.
+"""Synthetic voice practice. Shares its acoustic measurement schema with live voice.
 
 A replay sees one fixed spoken line through a finite set of renderings. The
 private choice is computed before (and without access to) the listener.

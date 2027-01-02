@@ -144,9 +144,11 @@ export function privateClient({onLost, request = fetch, makeId = deviceId,
     }),
     leave,
     turn: ({message, model, history}, signal) => owned('turn', {message, model, history}, signal),
-    commit: ({message, reply, cut}) => owned('commit', {message, reply, cut}),
+    commit: ({message, reply, cut, voice}) => owned('commit', {message, reply, cut,
+      voice: message && !cut && reply?.trim() ? voice : undefined}),
     check: quiet => owned('check', {quiet}),
     edit: (id, text) => owned('edit', {id, text}),
+    resetVoice: () => owned('reset_voice', {}),
     forget: () => owned('forget', {})
   };
 }
