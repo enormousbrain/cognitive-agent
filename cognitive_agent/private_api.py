@@ -5,66 +5,52 @@ import threading
 from . import personal, talk, voice_memory
 from .models import ChatCompletionsFaculty, exact, text_field
 from .private_store import Fault, Store, configuration
+from .registry import Registry, Settings
 
 
-def _unpack(row):
-    envelope = row["data"]
-    if envelope is None:
-        return personal.empty(), None, None
-    fields = {"version", "memory", "pending"}
-    if "voice" in envelope:
-        fields.add("voice")
-    exact(envelope, fields)
-    talk.require(type(envelope["version"]) is int and envelope["version"] == 1)
-    memory = personal.validate(envelope["memory"])
-    pending = envelope["pending"]
-    if pending is not None:
-        exact(pending, {"at", "device", "topic", "question"})
-        talk.require(type(pending["at"]) is int and pending["at"] <= row["now"])
-        text_field(pending["topic"], 64)
-        text_field(pending["question"])
-    return memory, pending, voice_memory.validate(envelope.get("voice"))
-
-
-def _state(row, memory, voice):
+def _state(row, registry):
     now = row["now"]
-    return {**personal.inspect(memory, now), "revision": row["revision"],
-            "voice": voice_memory.inspect(voice),
-            "now": now, "expires": row["expires"],
-            "canCheck": row["allow"] and personal.can_check(memory, now)}
+    entity = registry.current
+    return {**personal.inspect(entity.memory, now, profile=entity.profile),
+            "studio": registry.inspect(), "voice": voice_memory.inspect(entity.voice),
+            "revision": row["revision"], "now": now, "expires": row["expires"],
+            "canCheck": row["allow"] and personal.can_check(entity.memory, now, profile=entity.profile)}
 
 
-def _save(store, device, row, memory, voice, pending=None):
-    value = {"version": 1, "memory": memory, "pending": pending}
-    if voice is not None:
-        value["voice"] = voice
-    saved = store.rpc("save", device, row["revision"], value)
-    return _state(saved, memory, voice)
+def _save(store, device, row, registry):
+    saved = store.rpc("save", device, row["revision"], registry.pack())
+    return _state(saved, registry)
 
 
-def _listening(memory, now, message):
-    lumen = personal.entity(memory, now)
-    lumen.hear(message)
-    return lumen
+def _listening(entity, now, message):
+    conversation = personal.entity(entity.memory, now, profile=entity.profile)
+    conversation.hear(message)
+    return conversation
 
 
-def _turn(handler, data, memory, now, faculties, token):
+def _turn(handler, data, entity, now, faculties, token):
     message = talk.words(data["message"])
     model = text_field(data["model"], 64)
     faculty = faculties.get(model)
     talk.require(type(data["history"]) is bool)
     talk.require(model == "mock" or isinstance(faculty, ChatCompletionsFaculty))
-    lumen = _listening(memory, now, message)
-    # The request cannot supply a history, another account or an observer cue.
-    turns = [{"message": m, "reply": r} for m, r in personal.history(memory)] if data["history"] else []
+    if "entity" in data and model != "mock":
+        talk.require(model == entity.settings.model)
+    conversation = _listening(entity, now, message)
+    # Only this participant's selected journal may contribute history.
+    history = personal.history(entity.memory) if data["history"] else []
+    turns = [{"message": m, "reply": r} for m, r in history]
     request = {"message": message, "history": data["history"], "turns": turns}
     cancelled = threading.Event()
-    frames = talk.records(lumen, None if model == "mock" else faculty, request, cancelled, token)
+    frames = talk.records(conversation, None if model == "mock" else faculty, request, cancelled, token,
+                          local_reply=personal.recall_reply(entity.memory, message))
     talk.stream(handler, frames, cancelled)
 
 
+_STUDIO = {"create": {"name", "curiosity", "energy", "settings"},
+           "select": {"target"}, "configure": {"settings"}, "remove": set()}
 _AUTH = {"session": set(), "code": {"email"}, "verify": {"email", "code"}, "signout": set()}
-_ATTACHED = {"heartbeat": set(), "check": {"quiet"}, "forget": set(), "reset_voice": set(),
+_ATTACHED = {**_STUDIO, "heartbeat": set(), "check": {"quiet"}, "forget": set(), "reset_voice": set(),
              "edit": {"id", "text"}, "turn": {"message", "model", "history"},
              "commit": {"message", "reply", "cut"}}
 
@@ -78,6 +64,8 @@ def _handle(handler, data, faculties, token):
         exact(data, base | {"account", "device"} | ({"allow"} if action == "attach" else set()))
     else:
         fields = base | {"account", "device", "revision"} | _ATTACHED[action]
+        if "entity" in data or action in _STUDIO:
+            fields.add("entity")
         if action == "commit" and "voice" in data:
             fields.add("voice")
         exact(data, fields)
@@ -118,61 +106,79 @@ def _handle(handler, data, faculties, token):
     else:
         revision = data["revision"]
         talk.require(type(revision) is int and 0 <= revision < 2**53 - 1)
-        if action == "forget":
-            return _state(store.rpc("forget", device, revision), personal.empty(), None)
         row = store.rpc("read", device, revision)
     now = row["now"]
     if action == "heartbeat":
         return {"revision": row["revision"], "now": now, "expires": row["expires"]}
 
-    memory, pending, voice = _unpack(row)
-    if pending:
+    registry = Registry.restore(row)
+    entity = registry.current
+    # Reject a queued event for the previous entity, even if a client
+    # inadvertently paired it with the new revision. Legacy calls are valid
+    # only on the original, unconfigured single-Lumen record.
+    if action != "attach" and data.get("entity", registry.active if registry.legacy else None) != registry.active:
+        raise Fault(409, "stale")
+    pending = registry.pending
+    if pending and action != "forget":
         if action == "attach":
-            # A previous device lost its connection after dispatch. Close
-            # the opening with no credited speech rather than repeat it.
-            memory = personal.record(memory, pending["at"], None, "", True, topic=pending["topic"])
+            entity.memory = personal.record(entity.memory, pending["at"], None, "", True, topic=pending["topic"])
         elif action == "commit" and data["message"] is None and pending["device"] == device:
             reply = talk.words(data["reply"], empty=data["cut"] is True).strip()
             talk.require(pending["question"].startswith(reply) if data["cut"] else reply == pending["question"])
-            memory = personal.record(memory, now, None, reply, data["cut"], topic=pending["topic"])
+            entity.memory = personal.record(entity.memory, now, None, reply, data["cut"], topic=pending["topic"])
         else:
             raise Fault(409, "stale")
-        return _save(store, device, row, memory, voice)
+        registry.pending = None
+        return _save(store, device, row, registry)
 
     if action == "attach":
-        return _state(row, memory, voice)
+        return _state(row, registry)
     if action == "turn":
-        return _turn(handler, data, memory, now, faculties, token)
-    if action == "edit":
-        memory = personal.edit(memory, data["id"], data["text"])
+        return _turn(handler, data, entity, now, faculties, token)
+    if action == "create":
+        registry.create(data, faculties)
+    elif action == "select":
+        registry.select(data["target"])
+    elif action == "configure":
+        # A disconnected provider stays bound during a voice-only edit.
+        # A new model must be available on this host.
+        unchanged = data["settings"]["model"] == entity.settings.model
+        entity.settings = Settings.parse(data["settings"], None if unchanged else faculties)
+    elif action == "remove":
+        registry.remove()
+    elif action == "forget":
+        if registry.legacy:
+            return _state(store.rpc("forget", device, revision), Registry())
+        registry.pending = entity.voice = None
+        entity.memory = personal.empty()
+    elif action == "edit":
+        entity.memory = personal.edit(entity.memory, data["id"], data["text"])
         # Aggregate preferences can depend on any of the invalidated replies.
-        voice = None
+        entity.voice = None
     elif action == "reset_voice":
-        voice = None
+        entity.voice = None
     elif action == "commit":
         talk.require(data["message"] is not None)
-        previous = memory
-        memory = personal.record(memory, now, data["message"], data["reply"], data["cut"])
-        entry = memory["entries"][-1]
-        if "voice" in data and not entry["cut"] and entry["reply"]:
-            # Reconstruct the pre-delivery state on the server. The receipt
-            # supplies an observation, never an affect, turn ID or preference.
-            view = _listening(previous, now, data["message"]).view()
-            voice = voice_memory.learn(voice, data["voice"], now=now, turn_id=entry["id"], view=view)
+        updated = personal.record(entity.memory, now, data["message"], data["reply"], data["cut"])
+        entry = updated["entries"][-1]
+        if "voice" in data and entity.settings.voice == "own" and not entry["cut"] and entry["reply"]:
+            view = _listening(entity, now, data["message"]).view()
+            entity.voice = voice_memory.learn(entity.voice, data["voice"], now=now, turn_id=entry["id"], view=view)
+        entity.memory = updated
     elif action == "check":
         quiet = data["quiet"]
         talk.require(row["allow"] and type(quiet) is int and 6 <= quiet <= 60)
-        # Time away cannot count as a conversational pause. Never grant
-        # more quiet time than has passed since authenticated attachment.
-        decision = personal.decide_return(memory, now, min(quiet, now - row["since"]))
+        # Time away cannot count as a conversational pause.
+        quiet = min(quiet, now - row["since"])
+        decision = personal.decide_return(entity.memory, now, quiet, profile=entity.profile)
         if decision["action"] == "speak":
-            pending = {"at": now, "device": device, "topic": decision["topic"],
-                       "question": decision["question"]}
-            state = _save(store, device, row, memory, voice, pending)
+            registry.pending = {"at": now, "device": device, "topic": decision["topic"],
+                                "question": decision["question"]}
+            state = _save(store, device, row, registry)
         else:
-            state = _state(row, memory, voice)
+            state = _state(row, registry)
         return {"decision": decision, "state": state}
-    return _save(store, device, row, memory, voice)
+    return _save(store, device, row, registry)
 
 
 def respond(handler, data, faculties, token):
