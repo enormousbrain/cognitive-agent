@@ -8,9 +8,11 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 LOCAL = "http://127.0.0.1:8765"
+HOSTED = "https://enormousbrain.com"
 REQUEST = re.compile(r"[\w-]{1,64}", re.ASCII)
 TOKEN = re.compile(r"eb[ks]_[a-zA-Z0-9_-]{43}")
 ENTITY = re.compile(r"[a-f0-9]{32}")
+_DEFAULT_RELATIONSHIP = object()
 
 
 class EntityError(Exception):
@@ -31,6 +33,7 @@ def origin(url):
 class EntityClient:
     def __init__(self, base_url, entity_id, token, *, timeout=25):
         self._origin = origin(base_url)
+        self._hosted = base_url.rstrip("/") == HOSTED
         if not isinstance(entity_id, str) or not ENTITY.fullmatch(entity_id):
             raise ValueError("Invalid EB_ENTITY_ID")
         if not isinstance(token, str) or not TOKEN.fullmatch(token):
@@ -52,7 +55,8 @@ class EntityClient:
             if payload is not None:
                 body = json.dumps(payload).encode()
                 headers["Content-Type"] = "application/json"
-            conn.request("GET" if body is None else "POST", f"/v1/entities/{self.entity_id}{suffix}",
+            prefix = "/entities/v1" if self._hosted else "/v1/entities"
+            conn.request("GET" if body is None else "POST", f"{prefix}/{self.entity_id}{suffix}",
                          body=body, headers=headers)
             response = conn.getresponse()
             if response.status != 200:
@@ -76,8 +80,15 @@ class EntityClient:
     def describe(self):
         return self._request()
 
-    def session(self):
-        return self._request("/sessions", {})
+    def session(self, *, subject=_DEFAULT_RELATIONSHIP):
+        """Use a stable, server-selected subject for each hosted app user."""
+        if subject is _DEFAULT_RELATIONSHIP:
+            return self._request("/sessions", {})
+        # Never fall back to the shared default when an identity lookup failed.
+        if (not self._hosted or not isinstance(subject, str) or not REQUEST.fullmatch(subject)
+                or TOKEN.search(subject)):
+            raise ValueError("Expected an opaque hosted subject")
+        return self._request("/sessions", {"subject": subject})
 
     def turn(self, message, *, request_id=None):
         key = uuid4().hex if request_id is None else request_id

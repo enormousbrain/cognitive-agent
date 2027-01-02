@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "enormous_brain": {
+      "type": "http",
+      "url": "https://enormousbrain.com/entities/mcp",
+      "headers": {
+        "Authorization": "Bearer ${EB_MCP_READ_KEY}"
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ const defaults = {version:1, name:'', curiosity:.6, energy:.7, model:'mock', exp
 const voices = ['Text','System','Velvet','Moth','Giant','Goblin','Ghost','Android'];
 const colors = ['#86e9ce','#ffba81','#bea6ff','#9dd6ff'];
 const cloud = document.getElementById('account');
-let account, cloudPost;
+let account, cloudPost, guide;
 let meta, current, busy = false, creating = false, audio, speaking, mic = false;
 const records = new Map();
 let face;
@@ -25,7 +25,11 @@ async function post(body) {
   if (cloud) {
     if (!account) throw Error('Sign in to continue.');
     if (body.action === 'turn') body.request_id = crypto.randomUUID();
-    return cloudPost({...body, account:account.id});
+    const result = await cloudPost({...body, account:account.id});
+    if (['turn','create','delete'].includes(body.action)) {
+      updateAllowance().catch(() => warning('Could not refresh account usage.'));
+    }
+    return result;
   }
   const res = await fetch(meta.hosted ? '/api/lumen' : '/api/console', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -123,6 +127,10 @@ function cloudKey(row,key) {
 
 function integrations() {
   if (!cloud) renderMcp();
+  if (cloud) {
+    $('connections').hidden = false;
+    guide($('connections'), current);
+  }
   $('access').hidden = meta.hosted;
   $('pilot').hidden = !meta.hosted;
   if (meta.hosted) return;
@@ -193,6 +201,20 @@ $('copy').onclick = () => task(async () => {
 });
 $('hide').onclick = hideKey;
 document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
+
+let meterEpoch = 0;
+async function updateAllowance() {
+  const epoch = ++meterEpoch;
+  const {used,limit,count,capacity,plan} = await post({action:'usage'});
+  if (epoch !== meterEpoch) return;
+  $('allowance').hidden = false;
+  $('plan').textContent = plan === 'studio' ? 'Studio' : 'Free beta';
+  $('totals').textContent = count + ' of ' + capacity + ' entities';
+  $('meter').max = limit;
+  $('meter').value = used;
+  $('meter-label').textContent = used + ' / ' + limit + ' turns today · UTC';
+}
+if (cloud) $('refresh').onclick = () => task(updateAllowance);
 
 function roster() {
   $('count').textContent = records.size;
@@ -468,7 +490,7 @@ export function loadWorkspace(user, request) {
   return task(async () => {
   meta = cloud ? await post({action:'models'}) : await (await fetch('/api/lumen')).json();
   $('mode').textContent = cloud ? 'Developer beta' : meta.hosted ? 'Sandbox' : 'Local host';
-  $('notice').textContent = cloud ? 'Private workspace · 3 entities · 100 daily turns shared across your account.' : meta.hosted ?
+  $('notice').textContent = cloud ? 'Usage includes playground and API turns. Model-enabled entities also share a beta-wide daily allowance.' : meta.hosted ?
     'Sandbox · Profiles, chat and the demo limit reset on reload. Export a profile to keep it.' :
     'Local workspace · Profiles and playground history stay on this host.';
   for (const item of meta.models) {
@@ -476,6 +498,10 @@ export function loadWorkspace(user, request) {
   }
   for (const name of voices.filter(canUse)) {
     $('voice').add(new Option(voices.indexOf(name) > 1?'Organism · '+name:name,name));
+  }
+  if (cloud) {
+    guide = (await import('./connect.mjs')).renderGuide;
+    await updateAllowance();
   }
   if (meta.hosted) {
     for (const [name, curiosity, energy] of [['Sol',.85,.7],['Nova',.42,.52]]) {

@@ -103,3 +103,23 @@ class Hosted(unittest.TestCase):
             body = dict(action=action,account="unknown",id="b"*32,revision=1)
             body.update(dict(label="demo",scope="read") if action=="issue" else dict(key_id="a"*32))
             self.request(body=body,status=401,Origin=hosted.ORIGIN)
+
+    def test_remote_mcp_requires_bearer_on_every_call_and_rejects_writes(self):
+        path = "/entities/mcp"
+        body = {"jsonrpc":"2.0","id":1,"method":"tools/list"}
+        auth = {"Authorization":"Bearer ebk_"+"k"*43}
+        profile = dict(id="a"*32,name="Demo",model="mock",voice="Text",input="text",
+                       revision=1,capabilities=["read"])
+        self.request(path,status=405)
+        self.request(path,body,401)
+        self.request(path,body,403,Origin=hosted.ORIGIN,**auth)
+        self.request(path,body,400,**{"MCP-Protocol-Version":"bad"},**auth)
+        with patch.object(hosted,"rpc",return_value=profile) as db:
+            data,_ = self.request(path,body,**auth)
+            self.assertEqual(len(data["result"]["tools"]),4)
+            note = {"jsonrpc":"2.0","method":"notifications/initialized"}
+            self.assertEqual(self.request(path,note,202,**auth), (None,None))
+            data,_ = self.request(path,dict(body,method="tools/call",params={"name":"send_turn"}),**auth)
+            self.assertIn("error",data)
+            self.assertEqual(db.call_count,3)
+            self.assertTrue(all(c.args[0]=="key_describe" for c in db.call_args_list))

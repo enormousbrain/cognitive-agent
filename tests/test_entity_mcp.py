@@ -4,14 +4,17 @@ from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import find_spec
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import threading
 import tomllib
 import unittest
+from unittest.mock import patch
 
-from cognitive_agent.entity_mcp import EXAMPLES, GUIDE_URI, SNIPPETS, TOKEN, _invoke
+from cognitive_agent.entity_mcp import EXAMPLES, GUIDE_URI, SNIPPETS, TOKEN, _client, _invoke
+from cognitive_agent.sdk import HOSTED
 
 
 HAS_MCP = find_spec("mcp") is not None
@@ -29,6 +32,27 @@ PROFILE = {"id": ENTITY, "name": "Vega", "model": "mock", "voice": "own",
 
 
 class ExampleTests(unittest.TestCase):
+    def test_only_the_operator_can_enable_the_hosted_origin(self):
+        with patch.dict(os.environ, {"EB_API_KEY": KEY, "EB_ENTITY_ID": ENTITY}, clear=True), \
+                patch("http.client.HTTPSConnection") as https, patch("http.client.HTTPConnection") as http:
+            self.assertIsNotNone(_client())  # Default is still the local lab.
+            for bad in ("https://example.invalid", "http://enormousbrain.com",
+                        HOSTED + "/", HOSTED + ":443", HOSTED + ".invalid", HOSTED + "@example.invalid",
+                        HOSTED + "?redirect", HOSTED + "/entities", HOSTED + "\n", "http://127.0.0.1:0"):
+                os.environ["EB_BASE_URL"] = bad
+                self.assertIsNone(_client())
+            https.assert_not_called()
+            http.assert_not_called()
+            os.environ["EB_BASE_URL"] = HOSTED
+            response = https.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps(PROFILE).encode()
+            client = _client()
+            self.assertEqual(_invoke(client, "get_capabilities", {}), PROFILE)
+            self.assertEqual(https.call_args.args[0], "enormousbrain.com")
+            self.assertEqual(https.return_value.request.call_args.args, ("GET", "/entities/v1/" + ENTITY))
+            http.assert_not_called()
+
     def test_clients_use_the_isolated_read_only_launcher(self):
         codex = tomllib.loads((EXAMPLES / "codex.toml").read_text())["mcp_servers"]["enormous_brain"]
         claude = json.loads((EXAMPLES / "claude.json").read_text())["mcpServers"]["enormous_brain"]
@@ -187,7 +211,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             await self.call(client, "inspect_session", fails=True)
             self.assertEqual(len(self.api.calls), 4)
 
-    async def test_non_loopback_origin_disables_api_tools(self):
+    async def test_unlisted_origin_disables_api_tools(self):
         async with self.bridge(origin="https://example.invalid") as client:
             self.assertFalse((await self.call(client, "inspect_session"))["configured"])
             await self.call(client, "test_connection", fails=True)
