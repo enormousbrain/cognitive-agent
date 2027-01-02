@@ -1,0 +1,27 @@
+#entry{width:min(984px,92%);margin:clamp(32px,10vh,116px) auto;display:grid;grid-template-columns:1.16fr 1fr;align-items:center;gap:6%}
+#intro{background:transparent;border:0;padding:0}
+#intro h1{font-size:clamp(40px,4.4vw,64px);line-height:1.08;font-weight:580;letter-spacing:-.05em;margin:20px 0}
+#intro h2{color:var(--mint);font-size:.83rem}#intro h2 span{color:var(--muted)}
+#intro p{font-size:1.06rem;line-height:1.62;max-width:44ch}
+#portrait{display:flex;gap:18px;align-items:center;margin:34px 0 22px}
+#portrait .orb{width:76px;height:76px}
+#portrait .orb:nth-child(2){--dot:#ffb18c;transform:rotate(45deg);width:60px;height:60px}
+#portrait .orb:nth-child(3){--dot:#bba5ff;transform:rotate(-50deg);width:44px;height:44px}
+#account{min-width:0;box-shadow:0 24px 90px #0003}
+#account h2{color:var(--ink);font:600 1.35rem/1.3 system-ui;letter-spacing:-.02em;text-transform:none}
+#account form{display:grid;gap:14px}
+#account :is(input,button){max-width:100%}#account label{display:block}
+#account input{font-size:16px}
+#account summary{cursor:pointer;color:var(--mint)}
+#account :is(code,output){overflow-wrap:anywhere}
+#account [role=alert],#failure{color:#ffb494}#failure{margin:14px auto;text-align:center}
+body.signed #entry{display:block;width:min(1120px,92%);margin:24px auto 0}
+body.signed #intro{display:none}
+body.signed #account{padding:10px 16px;box-shadow:none}
+body.signed #account .row{flex-wrap:wrap}
+body.signed main{padding-top:18px}
+@media(max-width:740px){
+ #mode{display:block;font-size:.64rem}#entry{grid-template-columns:minmax(0,1fr);gap:22px;margin:28px auto}
+ #intro h1{font-size:clamp(33px,8vw,46px);margin:12px 0}
+ #intro p{font-size:.98rem}#portrait{display:none}#account{padding:20px}
+}
