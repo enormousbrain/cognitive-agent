@@ -4,7 +4,7 @@ from dataclasses import asdict
 import json
 import unittest
 
-from cognitive_agent import personal, registry, voice_memory
+from cognitive_agent import personal, registry, retention, voice_memory
 from cognitive_agent.models import ChatCompletionsFaculty
 from cognitive_agent.private_store import Fault
 from cognitive_agent.registry import Registry, Settings
@@ -192,3 +192,51 @@ class RegistryTests(unittest.TestCase):
         self.assertLessEqual(size(book.current.memory), registry.JOURNAL_BYTES)
         self.assertEqual(book.current.memory["entries"][-1]["id"], "33")
         self.assertEqual(restore(updated).pack(), updated)
+
+    def test_retention_round_trip_validates_sources_including_inactive_members(self):
+        book = Registry()
+        book.current.memory = personal.record(personal.empty(), NOW, "Call me Mira.", "Hello.", False)
+        entry = book.current.memory["entries"][0]
+        book.current.retention = retention.learn(retention.empty(), entry, personal.entity(
+            book.current.memory, NOW).view())
+        create(book, "Sol")
+        data = book.pack()
+        self.assertEqual(data["version"], 3)
+        self.assertEqual(restore(data).pack(), data)
+        self.assertNotIn("Mira", json.dumps(restore(data).inspect(NOW)))
+        for field, value in (("source", "2"), ("at", NOW + 1), ("kind", "identity")):
+            invalid = deepcopy(data)
+            invalid["entities"][0]["retention"]["items"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                restore(invalid)
+        with self.assertRaises(ValueError):
+            restore(dict(data, version=2))
+
+    def test_ledger_shares_only_its_own_journal_budget(self):
+        book = Registry()
+        book.current.memory = full_memory(90_000)
+        book.current.voice = learned_voice()
+        old = deepcopy(book.pack())
+        for name in ("Sol", "Nova"):
+            create(book, name)
+            member = book.current
+            member.voice = learned_voice()
+            member.memory = full_memory(15_000)
+            member.retention = retention.empty()
+            view = personal.entity(personal.empty(), NOW).view()
+            for n in range(retention.LIMIT):
+                member.memory = personal.record(member.memory, NOW, f"Remember that {n} " + "蘭" * 116,
+                                                "Okay.", False)
+                member.retention = retention.learn(member.retention, member.memory["entries"][-1], view)
+            book.pack()
+            self.assertEqual(len(member.retention["items"]), retention.LIMIT)
+            self.assertLessEqual(size(member.memory) + size(member.retention), registry.JOURNAL_BYTES)
+            member.memory = personal.record(member.memory, NOW, "🍎" * 1600, "🍐" * 1600, False)
+            book.pack()
+            self.assertEqual(len(member.memory["entries"]), 1)
+            self.assertEqual(member.memory["entries"][0]["message"], "🍎" * 1600)
+        book.pending = PENDING
+        saved = book.pack()
+        self.assertLessEqual(size(saved), 131_072)
+        self.assertEqual(saved["entities"][0]["memory"], old["memory"])
+        self.assertEqual(restore(saved).pack(), saved)

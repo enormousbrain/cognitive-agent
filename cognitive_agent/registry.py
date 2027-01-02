@@ -9,7 +9,7 @@ import re
 import unicodedata
 from uuid import uuid4
 
-from . import personal, voice_memory
+from . import personal, retention, voice_memory
 from .core import Profile
 from .models import ChatCompletionsFaculty, exact, text_field
 from .private_store import Fault
@@ -17,8 +17,8 @@ from .study import study_profile
 
 DEFAULT = study_profile("balanced")
 LIMIT = 3
-# The existing JSONB column allows 128 KiB. Reserve the original 90 KB
-# Lumen budget and space for all three voice profiles, settings and a return.
+# The existing JSONB column allows 128 KiB. Keep the original per-member
+# budgets shared between the journal and any opt-in long-term records.
 JOURNAL_BYTES = 15_000
 VOICES = ("own", "Velvet", "Moth", "Giant", "Goblin", "Ghost", "Android")
 
@@ -66,6 +66,7 @@ class Member:
     settings: Settings = field(default_factory=Settings)
     memory: dict = field(default_factory=personal.empty)
     voice: dict | None = None
+    retention: dict | None = None
 
     def summary(self):
         rows = self.memory["entries"]
@@ -74,15 +75,21 @@ class Member:
                     settings=asdict(self.settings), count=len(rows),
                     lastAt=rows[-1]["at"] if rows else None)
 
-    def store(self):
-        return dict(profile=asdict(self.profile), settings=asdict(self.settings),
-                    memory=self.memory, voice=self.voice)
+    def store(self, version):
+        record = dict(profile=asdict(self.profile), settings=asdict(self.settings),
+                      memory=self.memory, voice=self.voice)
+        if version == 3:
+            record["retention"] = self.retention
+        return record
 
     def trim(self):
-        if self.profile != DEFAULT:
-            while len(self.memory["entries"]) > 1 and _size(self.memory) > JOURNAL_BYTES:
-                self.memory["entries"].pop(0)
-            _require(_size(self.memory) <= JOURNAL_BYTES)
+        budget = personal.MAX_BYTES if self.profile == DEFAULT else JOURNAL_BYTES
+        reserved = _size(self.retention) if self.retention is not None else 0
+        # Even a large UTF-8 receipt must survive. The remaining row headroom
+        # covers one such exchange per custom entity. Never trim another entity.
+        while len(self.memory["entries"]) > 1 and _size(self.memory) + reserved > budget:
+            self.memory["entries"].pop(0)
+        _require(_size(self.memory) <= budget)
 
 
 class Registry:
@@ -97,12 +104,13 @@ class Registry:
 
     @property
     def legacy(self):
-        return len(self.members) == 1 and self.current.settings == Settings()
+        return len(self.members) == 1 and self.current.settings == Settings() and self.current.retention is None
 
-    def inspect(self):
+    def inspect(self, now=None):
         return dict(active=self.active, limit=LIMIT,
                     entities=[e.summary() for e in self.members.values()],
-                    recognition=personal.recognition(self.current.memory))
+                    recognition=personal.recognition(
+                        self.current.memory, fallback=retention.recognition(self.current.retention, now)))
 
     def create(self, data, faculties):
         if len(self.members) >= LIMIT:
@@ -131,8 +139,9 @@ class Registry:
             if self.current.voice is not None:
                 result["voice"] = self.current.voice
         else:
-            result = dict(version=2, active=self.active, pending=self.pending,
-                          entities=[e.store() for e in self.members.values()])
+            version = 3 if any(e.retention is not None for e in self.members.values()) else 2
+            result = dict(version=version, active=self.active, pending=self.pending,
+                          entities=[e.store(version) for e in self.members.values()])
         _require(_size(result) <= 131072)
         return result
 
@@ -149,12 +158,15 @@ class Registry:
             reg.current.voice = voice_memory.validate(data.get("voice"))
         else:
             exact(data, {"version", "entities", "pending", "active"})
-            _require(data["version"] == 2 and type(data["entities"]) is list
+            _require(data["version"] in (2, 3) and type(data["entities"]) is list
                      and 1 <= len(data["entities"]) <= LIMIT)
             reg.members.clear()
             names = set()
+            fields = {"profile", "settings", "memory", "voice"}
+            if data["version"] == 3:
+                fields.add("retention")
             for raw in data["entities"]:
-                exact(raw, {"profile", "settings", "memory", "voice"})
+                exact(raw, fields)
                 exact(raw["profile"], asdict(DEFAULT))
                 profile = Profile(**raw["profile"])
                 key, name = profile.entity_id, profile.name
@@ -164,7 +176,12 @@ class Registry:
                 member = Member(profile, Settings.parse(raw["settings"]),
                                 personal.validate(raw["memory"]), voice_memory.validate(raw["voice"]))
                 _require(profile == DEFAULT or _size(member.memory) <= JOURNAL_BYTES)
+                if raw.get("retention") is not None:
+                    member.retention = retention.validate(raw["retention"], row["now"])
+                    sources = [*member.retention["items"], member.retention["last"]]
+                    _require(all(int(item["source"]) < member.memory["next"] for item in sources if item))
                 reg.members[key] = member
+            _require(data["version"] != 3 or any(e.retention is not None for e in reg.members.values()))
             _require(data["active"] in reg.members)
             reg.active = data["active"]
         pending = data["pending"]

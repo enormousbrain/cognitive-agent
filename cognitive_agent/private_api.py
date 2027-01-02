@@ -2,7 +2,7 @@
 import re
 import threading
 
-from . import personal, talk, voice_memory
+from . import personal, retention, talk, voice_memory
 from .models import ChatCompletionsFaculty, exact, text_field
 from .private_store import Fault, Store, configuration
 from .registry import Registry, Settings
@@ -11,10 +11,12 @@ from .registry import Registry, Settings
 def _state(row, registry):
     now = row["now"]
     entity = registry.current
-    return {**personal.inspect(entity.memory, now, profile=entity.profile),
-            "studio": registry.inspect(), "voice": voice_memory.inspect(entity.voice),
+    return {**personal.inspect(entity.memory, now, profile=entity.profile, retention=entity.retention),
+            "studio": registry.inspect(now), "voice": voice_memory.inspect(entity.voice),
+            "retention": retention.inspect(entity.retention, now),
             "revision": row["revision"], "now": now, "expires": row["expires"],
-            "canCheck": row["allow"] and personal.can_check(entity.memory, now, profile=entity.profile)}
+            "canCheck": row["allow"] and personal.can_check(
+                entity.memory, now, profile=entity.profile, retention=entity.retention)}
 
 
 def _save(store, device, row, registry):
@@ -37,17 +39,22 @@ def _turn(handler, data, entity, now, faculties, token):
     if "entity" in data and model != "mock":
         talk.require(model == entity.settings.model)
     conversation = _listening(entity, now, message)
+    if conversation.mode == "interests" and entity.retention is not None:
+        # talk.records answers this probe locally, before provider dispatch.
+        conversation = retention.reflect(entity.retention, now, conversation)
     # Only this participant's selected journal may contribute history.
-    history = personal.history(entity.memory) if data["history"] else []
+    history = personal.history(entity.memory, shared=True) if data["history"] else []
     turns = [{"message": m, "reply": r} for m, r in history]
     request = {"message": message, "history": data["history"], "turns": turns}
     cancelled = threading.Event()
+    recall = personal.recall_reply(entity.memory, message, fallback=retention.recognition(entity.retention, now))
     frames = talk.records(conversation, None if model == "mock" else faculty, request, cancelled, token,
-                          local_reply=personal.recall_reply(entity.memory, message))
+                          local_reply=recall)
     talk.stream(handler, frames, cancelled)
 
 
 _STUDIO = {"create": {"name", "curiosity", "energy", "settings"},
+           "retain": {"enabled"}, "erase": {"source"},
            "select": {"target"}, "configure": {"settings"}, "remove": set()}
 _AUTH = {"session": set(), "code": {"email"}, "verify": {"email", "code"}, "signout": set()}
 _ATTACHED = {**_STUDIO, "heartbeat": set(), "check": {"quiet"}, "forget": set(), "reset_voice": set(),
@@ -118,6 +125,11 @@ def _handle(handler, data, faculties, token):
     # only on the original, unconfigured single-Lumen record.
     if action != "attach" and data.get("entity", registry.active if registry.legacy else None) != registry.active:
         raise Fault(409, "stale")
+    # A save closes the permission to initiate. Reconstruct consolidation
+    # on demand at server time and persist it with the next real write, so
+    # a phone can still hear a follow-up on its first authorized attachment.
+    if entity.retention is not None:
+        entity.retention = retention.consolidate(entity.retention, now)
     pending = registry.pending
     if pending and action != "forget":
         if action == "attach":
@@ -139,6 +151,8 @@ def _handle(handler, data, faculties, token):
         registry.create(data, faculties)
     elif action == "select":
         registry.select(data["target"])
+        if registry.current.retention is not None:
+            registry.current.retention = retention.consolidate(registry.current.retention, now)
     elif action == "configure":
         # A disconnected provider stays bound during a voice-only edit.
         # A new model must be available on this host.
@@ -146,13 +160,32 @@ def _handle(handler, data, faculties, token):
         entity.settings = Settings.parse(data["settings"], None if unchanged else faculties)
     elif action == "remove":
         registry.remove()
+    elif action == "retain":
+        talk.require(type(data["enabled"]) is bool)
+        if data["enabled"] and entity.retention is None:
+            # Only future completed human turns can become durable.
+            entity.retention = retention.empty()
+        elif not data["enabled"] and entity.retention is not None:
+            entity.retention = None
+            entity.memory = personal.discard_recalls(entity.memory)
+    elif action == "erase":
+        source = data["source"]
+        talk.require(type(source) is str and entity.retention is not None
+                     and retention.has_source(entity.retention, source))
+        entity.retention = retention.retract(entity.retention, source)
+        entity.memory = personal.erase(entity.memory, source)
+        entity.voice = None
     elif action == "forget":
         if registry.legacy:
             return _state(store.rpc("forget", device, revision), Registry())
         registry.pending = entity.voice = None
         entity.memory = personal.empty()
+        if entity.retention is not None:
+            entity.retention = retention.empty()
     elif action == "edit":
         entity.memory = personal.edit(entity.memory, data["id"], data["text"])
+        if entity.retention is not None:
+            entity.retention = retention.retract(entity.retention, data["id"])
         # Aggregate preferences can depend on any of the invalidated replies.
         entity.voice = None
     elif action == "reset_voice":
@@ -161,8 +194,12 @@ def _handle(handler, data, faculties, token):
         talk.require(data["message"] is not None)
         updated = personal.record(entity.memory, now, data["message"], data["reply"], data["cut"])
         entry = updated["entries"][-1]
-        if "voice" in data and entity.settings.voice == "own" and not entry["cut"] and entry["reply"]:
+        train_voice = "voice" in data and entity.settings.voice == "own" and not entry["cut"] and entry["reply"]
+        if train_voice or entity.retention is not None:
             view = _listening(entity, now, data["message"]).view()
+        if entity.retention is not None:
+            entity.retention = retention.learn(entity.retention, entry, view)
+        if train_voice:
             entity.voice = voice_memory.learn(entity.voice, data["voice"], now=now, turn_id=entry["id"], view=view)
         entity.memory = updated
     elif action == "check":
@@ -170,8 +207,11 @@ def _handle(handler, data, faculties, token):
         talk.require(row["allow"] and type(quiet) is int and 6 <= quiet <= 60)
         # Time away cannot count as a conversational pause.
         quiet = min(quiet, now - row["since"])
-        decision = personal.decide_return(entity.memory, now, quiet, profile=entity.profile)
+        decision = personal.decide_return(entity.memory, now, quiet, profile=entity.profile,
+                                          retention=entity.retention)
         if decision["action"] == "speak":
+            if entity.retention is not None:
+                entity.retention = retention.close(entity.retention, decision["topic"])
             registry.pending = {"at": now, "device": device, "topic": decision["topic"],
                                 "question": decision["question"]}
             state = _save(store, device, row, registry)
