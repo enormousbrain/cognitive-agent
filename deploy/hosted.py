@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from cognitive_agent import hosted_auth, hosted_console, hosted_keys
+from cognitive_agent import hosted_auth, hosted_console, hosted_keys, hosted_mcp
 from cognitive_agent.models import ChatCompletionsFaculty
 from cognitive_agent.hosted_store import rpc
 from cognitive_agent.playground import Problem
@@ -100,6 +100,15 @@ class handler(BaseHTTPRequestHandler):
 
     def route(self):
         path = urlsplit(self.path).path
+        if path == "/entities/mcp":
+            if self.command != "POST":
+                raise Problem(405, "method_not_allowed")
+            token = self.bearer()
+            version = self.single("MCP-Protocol-Version")
+            if version and version not in hosted_mcp.VERSIONS:
+                raise ValueError
+            payload = self.payload(24576)
+            return hosted_mcp.handle(payload, hosted_keys.describe(rpc, None, token))
         match = re.fullmatch(r"/entities/v1/([0-9a-f]{32})(/turns|/sessions)?", path)
         if match:
             return self.api(*match.groups())
@@ -128,6 +137,8 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store, private")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        if status == 405 and self.path == "/entities/mcp":
+            self.send_header("Allow", "POST")
         if self.cookie is not None and status == 200:
             ttl = 43200 if self.cookie else 0
             self.send_header("Set-Cookie", f"{COOKIE}={self.cookie}; Path=/entities/console; "
@@ -135,4 +146,4 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    do_GET = do_POST = dispatch
+    do_GET = do_POST = do_DELETE = dispatch

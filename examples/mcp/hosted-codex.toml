@@ -1,0 +1,3 @@
+[mcp_servers.enormous_brain]
+url = "https://enormousbrain.com/entities/mcp"
+bearer_token_env_var = "EB_MCP_READ_KEY"

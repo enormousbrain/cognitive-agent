@@ -1,4 +1,4 @@
-"""Read-first MCP integration for one scoped local entity. No HTTP listener."""
+"""Read-first stdio integration for one operator-selected local or hosted entity."""
 from collections import deque
 import json
 import os
@@ -7,14 +7,14 @@ import re
 import sys
 from time import monotonic
 
-from .sdk import LOCAL, REQUEST, TOKEN, EntityClient, EntityError
+from .sdk import HOSTED, LOCAL, REQUEST, TOKEN, EntityClient, EntityError
 
 GUIDE_URI = "enormousbrain://guides/entity"
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "mcp"
 SNIPPETS = {"python": "describe.py", "javascript": "describe.mjs"}
-ORIGIN = re.compile(r"http://127\.0\.0\.1(?::[0-9]{1,5})?")
+LOOPBACK = re.compile(r"http://127\.0\.0\.1(?::[0-9]{1,5})?")
 DESCRIPTIONS = {
-    "test_connection": "Verify the read grant against the configured local API without opening a session.",
+    "test_connection": "Verify the read grant against the configured API without opening a session.",
     "list_entities": "List just the entity selected by the operator for this server.",
     "get_capabilities": "Inspect model, voice, input and capabilities of the selected entity.",
     "generate_integration": "Return a server-side SDK or fetch example. No requests or file changes.",
@@ -49,10 +49,11 @@ def _valid(name, args):
 
 def _client():
     # No tool argument, resource URI or model output can change the destination.
-    if not ORIGIN.fullmatch(os.getenv("EB_BASE_URL", LOCAL)):
+    base = os.getenv("EB_BASE_URL", LOCAL)
+    if base != HOSTED and not LOOPBACK.fullmatch(base):
         return None
     try:
-        return EntityClient.from_env()
+        return EntityClient(base, os.getenv("EB_ENTITY_ID"), os.getenv("EB_API_KEY"))
     except (EntityError, ValueError, KeyError):
         return None
 
@@ -132,7 +133,8 @@ async def serve(allow_turns):
             result.append(t.Tool(
                 name=name, description=description,
                 annotations=t.ToolAnnotations(readOnlyHint=not turn, destructiveHint=turn,
-                                              openWorldHint=turn, idempotentHint=not turn),
+                                              openWorldHint=name not in ("inspect_session", "generate_integration"),
+                                              idempotentHint=not turn),
                 inputSchema={"type": "object", "properties": properties,
                              "required": list(properties), "additionalProperties": False}))
         return result
@@ -162,7 +164,7 @@ async def serve(allow_turns):
         if name == "inspect_session":
             return result(stats.copy())
         if not client and name != "generate_integration":
-            return result("Check the operator's entity grant and loopback settings, then restart.")
+            return result("Check the operator's entity grant and API origin, then restart.")
         async with lock:
             try:
                 data = await anyio.to_thread.run_sync(_invoke, client, name, args)

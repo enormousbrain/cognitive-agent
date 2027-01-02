@@ -4,7 +4,17 @@ A model-independent runtime for persistent AI entities.
 
 The entity is not its language model, conversation, device, voice, or UI. It is a durable identity and evolving cognitive state that can be instantiated, attached to different embodiments, and resumed across sessions. Language models are replaceable faculties used when useful, not the clock or source of authority for the entity.
 
-## Build an entity
+## Hosted developer beta
+
+Start at [enormousbrain.com/entities](https://enormousbrain.com/entities). Redeem an invitation with a passkey, create an entity and try the playground. Open **Integrations** to issue a scoped API key and copy a connection example. The hosted console and remote MCP server require no local lab.
+
+- [Enrollment and invitations](docs/hosted-auth.md)
+- [Hosted API and key rotation](docs/hosted-api.md)
+- [Python and Node integration](docs/hosted-sdk.md)
+- [Remote and local MCP](docs/mcp.md)
+- [Operations, data handling and limits](docs/cloud.md)
+
+## Build an entity locally
 
 Run `python -m cognitive_agent.lab` and open [the developer console](http://127.0.0.1:8765/entities). [Configure an entity](docs/console.md), compare model and voice routes, or [try voice attunement](docs/attunement.md) in My entities.
 
