@@ -298,10 +298,13 @@ class Handler(BaseHTTPRequestHandler):
         # A dedicated module worker has its own policy when compiling Chimera.
         wasm = self.path in ("/talk", "/private", "/studio", "/rehearsal-worker.mjs")
         extra = " 'wasm-unsafe-eval'" if wasm else ""
-        worker = "worker-src 'self'; " if self.path == "/studio" else ""
+        worker = "worker-src 'self'; " if self.path in ("/studio", "/private") else ""
+        # The live analysis worker imports only local modules. It has no
+        # reason to make requests with the samples it receives.
+        connect = "'none'" if self.path == "/voice-analysis.mjs" else "'self'"
         self.send_header("Content-Security-Policy", (
             f"default-src 'self'; script-src 'self'{extra}; style-src 'self' 'unsafe-inline'; "
-            f"connect-src 'self'; {worker}frame-ancestors 'none'"))
+            f"connect-src {connect}; {worker}frame-ancestors 'none'"))
         self.end_headers()
         self.wfile.write(payload)
 
@@ -334,6 +337,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/private.css": ("private.css", "text/css"),
                   "/private.mjs": ("private.mjs", "application/javascript"),
                   "/private-client.mjs": ("private-client.mjs", "application/javascript"),
+                  "/voice-development.mjs": ("voice-development.mjs", "application/javascript"),
+                  "/voice-tap.mjs": ("voice-tap.mjs", "application/javascript"),
+                  "/voice-analysis.mjs": ("voice-analysis.mjs", "application/javascript"),
+                  "/voice-worklet.mjs": ("voice-worklet.mjs", "application/javascript"),
                   "/continuity": ("continuity.html", "text/html"),
                   "/continuity.css": ("continuity.css", "text/css"),
                   "/continuity.mjs": ("continuity.mjs", "application/javascript"),

@@ -21,7 +21,7 @@ function demo() {
     if (conflict) return reply({error:'stale'},409);
     const state = {revision:data.revision ?? 7,now:time / 1000,expires:75 + time / 1000};
     if (data.action === 'check') return reply({state:{...state, revision:8},decision:{action:'speak'}});
-    if (['commit','edit','forget'].includes(data.action)) state.revision++;
+    if (['commit','edit','forget','reset_voice'].includes(data.action)) state.revision++;
     return reply(state);
   };
   const client = privateClient({
@@ -78,6 +78,34 @@ test('one attachment serializes writes and never accepts browser-supplied identi
   await client.attach();
   assert.equal(calls.at(-1).allow,false);
   assert.equal(calls.at(-1).device,'device-2');
+});
+
+test('voice observations travel only on complete ordinary receipts and reset uses the same lease', async () => {
+  const {client, calls, lost, race} = demo();
+  const voice = {
+    version:1, renderer:'Reference', words:5, statement:true,
+    recipe:{preset:'Velvet', rate:1.35, ending:'level', expression:'natural'},
+    heard:{durationMs:1405, medianHz:124.1, range:2, finalChange:-1, voiced:.629, pauseMs:0, brightness:.1701}
+  };
+  const turn = {message:'Hello', reply:'Good to hear from you!', cut:false};
+  await client.session();
+  await client.attach();
+  await client.turn({...turn, model:'mock', history:false, voice});
+  await client.commit(turn);
+  await client.commit({...turn, cut:true, voice});
+  await client.commit({...turn, message:null, voice});
+  await client.commit({...turn, reply:'', cut:true, voice});
+  assert.ok(calls.every(call => !('voice' in call)));
+  await Promise.all([client.commit({...turn, voice, account:'other', revision:0}), client.resetVoice()]);
+  const claim = {op:'private', account:'owner', device:'device-1'};
+  assert.deepEqual(calls.at(-2), {...claim, action:'commit', revision:11, ...turn, voice});
+  assert.deepEqual(calls.at(-1), {...claim, action:'reset_voice', revision:12});
+  race();
+  await assert.rejects(client.resetVoice(), {code:'stale'});
+  assert.equal(calls.at(-1).revision, 13);
+  assert.equal(lost.length, 1);
+  await assert.rejects(client.commit({...turn, voice}), {code:'lost'});
+  assert.equal(calls.at(-1).action, 'reset_voice');
 });
 
 test('renew in the foreground, fail closed on conflicting write and never retry on another device', async () => {

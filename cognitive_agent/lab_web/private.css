@@ -111,3 +111,23 @@ textarea { resize:vertical; margin-bottom:14px }
   .identity h1,#observer .line>span { margin-right:10px }
   #receipt { margin-right:5px }
 }
+
+#development { --accent:#bfb1fa }
+#development #takes { text-transform:none }
+#preference { font-size:15px; letter-spacing:-.2px; margin:9px 0 12px }
+#listen button { flex:1; min-height:40px; white-space:nowrap; padding:8px }
+#listen button:before,#changes button:before { content:'▶'; font-size:10px; color:var(--mint) }
+#development button[aria-pressed=true]:before { content:'■' }
+#development button[aria-pressed=true] { opacity:1 }
+#learning-choice { display:flex; align-items:center; gap:8px; font-size:14px; margin:14px 0 4px }
+#learning-choice input { margin:0 }
+#voice-status { color:var(--mint); margin:0 0 5px }
+#audition-note { font-size:12px; margin-top:5px }
+#reading { padding:6px 10px; margin-top:3px; background:#0b131e; border-radius:10px }
+#reading .line { padding:4px 0; font-size:13px; font-variant-numeric:tabular-nums }
+#reading .line span { color:var(--accent) }
+#reading small { margin:3px 0 }
+#changes button { text-align:left; margin-top:6px; width:100%; justify-content:flex-start }
+#reset-voice { color:#ffbd97; margin-top:10px }
+#override { max-width:235px }
+#voice-consent { margin:10px 0; padding:1px 12px 12px; background:#0c1520; border-radius:12px }

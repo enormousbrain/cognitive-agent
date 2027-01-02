@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from cognitive_agent import private_store, talk
+from cognitive_agent import private_store, talk, voice_memory
 from deploy.lumen import handler
 
 CONFIG = {"VERCEL": "1", "VERCEL_ENV": "preview",
@@ -23,6 +23,12 @@ CONFIG = {"VERCEL": "1", "VERCEL_ENV": "preview",
 PLAN = "I’m printing wider feet for my robot."
 HOST = "preview.invalid"
 DAY = 86400
+VOICE = {
+    "version": 1, "renderer": "Reference", "words": 9, "statement": False,
+    "recipe": {"preset": "Velvet", "rate": 1.35, "ending": "level", "expression": "natural"},
+    "heard": {"durationMs": 2150, "medianHz": 124.1, "range": 2, "finalChange": -1,
+              "voiced": .629, "pauseMs": 0, "brightness": .1701},
+}
 
 
 class SyntheticHost:
@@ -140,20 +146,20 @@ class PrivateAPITests(unittest.TestCase):
         self.assertEqual(user["email"], email)
         return dict(account=user["account"], device=str(uuid4()))
 
-    def start(self):
+    def start(self, **receipt):
         laptop = self.login()
         self.assertEqual(self.post("attach", **laptop, allow=True)["entries"], [])
         frames = self.post("turn", **laptop, revision=0, message=PLAN, history=False, model="mock")
         self.assertIn("view", frames[0])
         self.assertTrue(frames[-1]["done"])
         reply = "".join(f.get("text", "") for f in frames)
-        state = self.post("commit", **laptop, revision=0, message=PLAN, reply=reply, cut=False)
+        state = self.post("commit", **laptop, revision=0, message=PLAN, reply=reply, cut=False, **receipt)
         self.assertTrue(state["entries"][0]["open"])
         self.assertFalse(state["canCheck"])
         return laptop
 
-    def return_after_days(self):
-        laptop = self.start()
+    def return_after_days(self, **receipt):
+        laptop = self.start(**receipt)
         self.post("leave", **laptop)
         self.host.now += 3 * DAY
         phone = self.login()
@@ -220,7 +226,7 @@ class PrivateAPITests(unittest.TestCase):
         self.assertFalse(self.post("attach", **phone, allow=True)["canCheck"])
 
     def test_disconnect_after_reserving_does_not_repeat_or_claim_delivery(self):
-        phone = self.return_after_days()
+        phone = self.return_after_days(voice=VOICE)
         self.host.now += 14
         self.post("check", **phone, revision=1, quiet=14)
         self.host.now += DAY
@@ -229,10 +235,93 @@ class PrivateAPITests(unittest.TestCase):
         self.assertFalse(state["canCheck"])
         self.assertEqual(state["entries"][-1]["reply"], "")
         self.assertEqual(state["confidence"], .55)
+        self.assertEqual(state["voice"]["count"], 1)
         self.post("commit", 409, **phone, revision=2, message=None, reply="", cut=True)
 
-    def test_concurrent_devices_account_switch_and_deletion(self):
+    def test_voice_joins_legacy_journal_once_and_resumes_only_for_that_account(self):
         laptop = self.start()
+        row = self.host.rows[laptop["account"]]
+        self.assertEqual(set(row["data"]), {"version", "memory", "pending"})
+        message = "Tell me about robots."
+        frames = self.post("turn", **laptop, revision=1, message=message, model="mock", history=False)
+        reply = "".join(frame.get("text", "") for frame in frames)
+        receipt = dict(message=message, reply=reply, cut=False, voice=VOICE)
+        with patch.object(voice_memory, "learn", wraps=voice_memory.learn) as learn:
+            state = self.post("commit", **laptop, revision=1, **receipt)
+            self.post("commit", 409, **laptop, revision=1, **receipt)
+            learn.assert_called_once_with(None, VOICE, now=self.host.now, turn_id="2", view=frames[0]["view"])
+        self.assertEqual(state["voice"]["count"], 1)
+        self.assertEqual(state["revision"], 2)
+        self.assertNotIn("voice", row["data"]["memory"])
+        self.assertIn("voice", row["data"])
+        self.post("leave", **laptop)
+        other = self.login("other@example.invalid")
+        self.assertEqual(self.post("attach", **other, allow=False)["voice"]["count"], 0)
+        self.post("reset_voice", 401, **laptop, revision=2)
+        self.host.now += 3 * DAY
+        phone = self.login()
+        self.assertEqual(self.post("attach", **phone, allow=False)["voice"], state["voice"])
+        self.post("reset_voice", 409, **phone, revision=1)
+        self.assertEqual(self.post("attach", **phone, allow=False)["voice"], state["voice"])
+        receipt["voice"] = dict(VOICE, recipe=state["voice"]["recipe"])
+        continued = self.post("commit", **phone, revision=2, **receipt)
+        self.assertEqual(continued["voice"]["count"], 2)
+        self.assertNotEqual(continued["voice"]["recipe"], state["voice"]["recipe"])
+        self.post("leave", **phone)
+        laptop = self.login()
+        self.assertEqual(self.post("attach", **laptop, allow=False)["voice"], continued["voice"])
+        reset = self.post("reset_voice", **laptop, revision=3)
+        self.assertEqual(reset["voice"]["count"], 0)
+        self.assertEqual(reset["entries"], continued["entries"])
+        self.assertEqual(reset["revision"], 4)
+        self.assertNotIn("voice", row["data"])
+
+    def test_speech_preference_outlives_the_exchange_window(self):
+        laptop = self.start(voice=VOICE)
+        state = self.post("commit", **laptop, revision=1, message=PLAN, reply="Hello.", cut=False, voice=VOICE)
+        self.assertEqual(state["voice"]["count"], 2)
+        for revision in range(2, 35):
+            latest = self.post("commit", **laptop, revision=revision, message="Hi", reply="Hi", cut=False)
+        self.assertEqual(len(latest["entries"]), 32)
+        self.assertEqual(latest["voice"], state["voice"])
+        self.assertNotIn("2", [entry["id"] for entry in latest["entries"]])
+        self.post("leave", **laptop)
+        self.host.now += 3 * DAY
+        phone = self.login()
+        self.assertEqual(self.post("attach", **phone, allow=False)["voice"], state["voice"])
+        self.assertEqual(self.post("forget", **phone, revision=35)["voice"]["count"], 0)
+
+    def test_only_complete_ordinary_replies_can_add_voice_evidence(self):
+        phone = self.return_after_days(voice=VOICE)
+        self.host.now += 14
+        check = self.post("check", **phone, revision=1, quiet=14)
+        saved = check["state"]["voice"]
+        self.assertEqual(saved["count"], 1)
+        observation = dict(VOICE, recipe=saved["recipe"])
+        with patch.object(voice_memory, "learn", wraps=voice_memory.learn) as learn:
+            for revision, (message, reply, cut, extra) in enumerate((
+                    (None, check["decision"]["question"], False, {"voice": observation}),
+                    ("Hi", "Hello", True, {"voice": observation}),
+                    ("Hi", "", True, {"voice": observation}),
+                    ("Hi", "Text only", False, {})), start=2):
+                state = self.post("commit", **phone, revision=revision, message=message,
+                                  reply=reply, cut=cut, **extra)
+                self.assertEqual(state["voice"], saved)
+            learn.assert_not_called()
+
+    def test_bad_observations_cannot_replace_the_profile_or_partially_commit(self):
+        laptop = self.start(voice=VOICE)
+        row = self.host.rows[laptop["account"]]
+        saved = deepcopy(row["data"])
+        for bad in ({"samples": [1, 2, 3]}, {"now": 0}, {"view": {}}, {"preferred": "Giant"}):
+            self.post("commit", 400, **laptop, revision=1, message="Hi", reply="Hello!",
+                      cut=False, voice={**VOICE, **bad})
+        self.post("turn", 400, **laptop, revision=1, message="Hi", model="mock", history=False, voice=VOICE)
+        self.assertEqual(row["data"], saved)
+        self.assertEqual(row["revision"], 1)
+
+    def test_concurrent_devices_account_switch_and_deletion(self):
+        laptop = self.start(voice=VOICE)
         phone = self.login()
         self.assertEqual(self.post("attach", 409, **phone, allow=True), {"error": "busy"})
         self.host.now += 76
@@ -247,13 +336,18 @@ class PrivateAPITests(unittest.TestCase):
         self.post("attach", **phone, allow=False)
         state = self.post("edit", **phone, revision=1, id="1", text="I’m growing basil.")
         self.assertNotIn("robot", json.dumps(state).lower())
-        state = self.post("forget", **phone, revision=2)
+        self.assertEqual(state["voice"]["count"], 0)
+        state = self.post("commit", **phone, revision=2, message=PLAN,
+                          reply="How does the robot stay upright on uneven ground?", cut=False, voice=VOICE)
+        self.assertEqual(state["voice"]["count"], 1)
+        state = self.post("forget", **phone, revision=3)
         self.assertEqual(state["entries"], [])
+        self.assertEqual(state["voice"]["count"], 0)
         self.post("commit", 409, **phone, revision=1, message=PLAN, reply="Ok", cut=False)
         self.assertIsNone(self.host.rows[phone["account"]]["data"])
 
     def test_model_only_gets_authorized_text_from_this_account(self):
-        laptop = self.start()
+        laptop = self.start(voice=VOICE)
         with patch.object(talk, "stream_reply", return_value=["A reply."]) as stream, \
                 patch.dict(os.environ, {"VERCEL_OIDC_TOKEN": "synthetic-gateway"}):
             for history in (False, True):
@@ -265,5 +359,8 @@ class PrivateAPITests(unittest.TestCase):
                 self.assertNotIn("example.invalid", str(args))
                 self.assertNotIn("confidence", str(args))
                 self.assertNotIn("interests", str(args))
+                self.assertNotIn("voice", str(args))
+                self.assertNotIn("Velvet", str(args))
+                self.assertNotIn("medianHz", str(args))
             self.post("turn", 400, **laptop, revision=1, message="x", history=True, model="gemini", turns=[])
             self.assertEqual(stream.call_count, 2)

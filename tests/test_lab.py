@@ -157,6 +157,24 @@ class LabTests(unittest.TestCase):
             urlopen(bad)
         self.assertEqual(exc.exception.code, 400)
 
+    def test_private_voice_assets_and_worker_policy(self):
+        base = self.lab_server()
+        with urlopen(base + "/private") as response:
+            self.assertIn("worker-src 'self';", response.headers["Content-Security-Policy"])
+        for name in ("development", "tap", "analysis", "worklet"):
+            with urlopen(base + f"/voice-{name}.mjs") as response:
+                self.assertEqual(response.headers.get_content_type(), "application/javascript")
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                policy = response.headers["Content-Security-Policy"]
+                self.assertIn("script-src 'self';", policy)
+                if name == "analysis":
+                    self.assertIn("connect-src 'none'", policy)
+                self.assertTrue(response.read())
+        for path in ("/voice_memory.py", "/voice.json", "/voice.wav"):
+            with self.assertRaises(HTTPError) as exc:
+                urlopen(base + path)
+            self.assertEqual(exc.exception.code, 404)
+
     def test_studio_assets_and_stateless_replay(self):
         base = self.lab_server()
         for asset, mime in (("/studio", "text/html"), ("/studio.css", "text/css"),

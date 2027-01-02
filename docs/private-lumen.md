@@ -37,6 +37,90 @@ produces a question on day three after 14 seconds of quiet and stays quiet
 on day four. Other conversations and feedback change those results. A
 return never generates a background message or switches the mic on.
 
+## Finding my voice
+
+Use the **same updated preview on both devices**. Earlier previews enforce
+an exact journal format and cannot open a saved voice profile. To return
+to an older build, use **Reset voice** in the updated preview first.
+
+1. Sign in and choose **Let Lumen learn from its own voice this visit**.
+   This enables spoken replies. You can type the entire conversation.
+   A microphone and a live model are each optional.
+2. Try describing a new musical instrument or a robot. Spend several turns
+   exploring it. Then describe something that went wrong. The same voice
+   can sound different immediately as Lumen's mood changes. A lasting
+   change needs agreement across separate measured replies.
+3. Check **Finding my voice** in the observer. **What Lumen heard** shows
+   the last measured phrase, the desired sound and up to six changes.
+   Turn off the mic and use **Hear original** and **Hear current** after a
+   change. Both synthesize “I want to try that again.” with identical
+   curious delivery on this device. These comparisons do not add evidence.
+4. Wait for **Saved** and end the session. On your phone use the same
+   account and select **Play replies aloud**. Check the count and voice
+   before sending a message. The learned voice plays with learning off.
+   Choose **Learn from spoken replies** to keep learning. Neither mic
+   permission nor consent to learn follows you to a new visit.
+5. A manual preset and speed in **Settings** apply for this visit and
+   pause learning. Choose **Lumen’s voice** to resume the saved style.
+   **Reset voice** under **What Lumen heard** erases voice state alone.
+   Correcting or forgetting any exchange clears all voice state because
+   earlier contributions cannot be subtracted from the aggregate.
+   **Forget all** clears both the journal and the voice.
+
+### What changes and why
+
+The [Studio rehearsal](entity-studio.md#hearing-myself) compares a fixed
+line under controlled conditions. Here the evidence comes from actual
+Organism replies. The pilot keeps Velvet's timbre and changes three things.
+
+| Preference | Evidence | Range |
+| --- | --- | --- |
+| Speed | Words per second excluding the longest measured pause, at least three words | 1.15× to 1.55× in 0.10 steps |
+| Expression | Pitch span over at least two words | Calmer, natural, livelier |
+| Statement ending | Pitch change on a phrase ending in a period or exclamation mark | Falling, default, rising |
+
+The server reconstructs Lumen's intended delivery from the prior journal
+and current message at receipt time. An affect threshold can move slightly
+between streaming and receipt. Each delivery has experimental targets in
+`voice_memory.TARGETS`. For example, a curious reply aims for a wider
+pitch span than a cautious one. Two consecutive measured replies on the
+same renderer must miss a target in the same direction, by more than 0.38
+words per second or one semitone. A change clears all tentative votes.
+The next reply tests the result. Switching renderers keeps confirmed
+preferences but requires fresh confirmation. Questions and unfinished
+clauses do not vote on statement endings. Expression can still affect them.
+Speech pace is a rough proxy because words differ in length.
+
+This policy is deterministic. The targets are hand-set, while the settings
+that approach them depend on experience. There is no vote from the model,
+listener ratings or social confidence. The pilot learns separately for
+Lumen with each authenticated account. It does not learn a shared voice
+across strangers, clone anyone's voice or change the entity's name.
+
+### Evidence and retention
+
+- A silent Web Audio branch taps the mono signal after the speaker gain.
+  It cannot hear hardware volume, room acoustics or whether a person heard
+  the words. A worker measures 0.2–5 second phrases locally using the same
+  pitch and phrasing detectors as Studio. No microphone input enters this
+  path. The app discards the samples and pitch tracks.
+- The phrase with the most voiced time contributes at most one observation
+  per completed ordinary reply. A skipped phrase, missing detector,
+  clipping, ducking, startup or a 180 ms analysis timeout can leave no
+  usable reading. Interruptions, automatic returns, previews, manual
+  overrides, text and browser speech cannot train the profile. Playback
+  works without the detector. An old recipe from a fast next turn is
+  ignored. Client measurements are self-reported and cannot prove playback.
+- The existing lease and revision check commit the reply and optional
+  versioned `voice` together. No migration, new table or extra model call.
+  The profile holds the latest numeric reading and word count, delivery
+  and renderer labels, counters, bounded votes and recent settings with
+  times. It has no second transcript. It survives the 32-exchange window.
+  Normal text retention still applies. Voice data stays out of model prompts.
+- For synthetic verification run `python -B -m unittest discover -s tests -q`
+  and `ORGANISM_WEB=/path/to/organism/web node --test tests/*.test.mjs`.
+  Exercise a real two-device handoff separately with the steps above.
+
 ## How it works
 
 - Supabase Auth identifies the person. No voiceprint, device fingerprint,
