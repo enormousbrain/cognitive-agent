@@ -45,7 +45,7 @@ async function attachInstrument(env, ctx, api, physical, captureVoice, current) 
     }
   });
   node.port.onmessage = event => synth.onSpeech(event.data);
-  return {synth, renderer: planner ? 'Chimera' : 'Reference', dictionary: !!physicalModel?.dictionary};
+  return {synth, output, renderer: planner ? 'Chimera' : 'Reference', dictionary: !!physicalModel?.dictionary};
 }
 
 async function localVoice(env) {
@@ -125,6 +125,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
   env = globalThis, load = name => import(moduleURL(name))
 } = {}) {
   let api, physical, context, setup, player, preset, speed, browserVoice;
+  let observation, preferences;
   let mic, speaking, duckTimer, lastSpoken = '', echoUntil = 0;
 
   async function init(useOrganism, physicalAvailable) {
@@ -149,7 +150,30 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
     return context;
   }
 
-  async function prepare(voiceName, rate) {
+  function stopObservation() {
+    observation?.tap?.close();
+    observation = null;
+  }
+
+  function observeOutput(ctx, {renderer, output}) {
+    if (!observation || observation.ctx === ctx) return;
+    observation?.tap?.close();
+    const slot = observation = {ctx, renderer};
+    // Don't hold up playback while the optional worklet and worker load.
+    import('./voice-tap.mjs').then(async ({createVoiceTap}) => {
+      if (slot !== observation) return;
+      const tap = await createVoiceTap(env, ctx, output);
+      if (slot === observation) slot.tap = tap;
+      else tap?.close();
+    }).catch(() => {}); // Playback still works without acoustic observations.
+  }
+
+  async function prepare(voiceName, rate, {observe, ending, expression} = {}) {
+    if (observe === true && api && env.Worker) observation ??= {};
+    else stopObservation();
+    preferences = undefined;
+    if (['rising', 'falling'].includes(ending)) preferences = {ending};
+    if (['calmer', 'livelier'].includes(expression)) preferences = {...preferences, expression};
     speed = Number.isFinite(rate) ? Math.min(1.75, Math.max(.75, rate)) : 1;
     if (!api) {
       browserVoice = await localVoice(env);
@@ -164,6 +188,7 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
       if (!current()) throw aborted();
       if (ctx.state !== 'running') throw Error('Resume audio before speaking.');
       player = ready.synth;
+      observeOutput(ctx, ready);
       return {renderer: ready.renderer, dictionary: ready.dictionary};
     } catch (error) {
       if (current()) setup = null;
@@ -206,14 +231,24 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
         echoUntil = turn.endedAt + 500;
         if (score) player.stop(!!error);
         if (utterance && error) env.speechSynthesis.cancel();
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          turn.tap?.discard();
+          reject(error);
+        } else if (score && turn.tap) {
+          resolve(turn.tap.finish(score).then(measurement =>
+            measurement && !signal.aborted && turn.tap === observation?.tap
+              ? {measurement, renderer:turn.renderer} : undefined));
+        } else resolve();
       }
       signal.addEventListener('abort', cancel, {once: true});
       timeout = setTimeout(() => finish(Error('Speech playback timed out.')), 90000);
       try {
         if (api) {
-          score = player.play(phrase, intentions[delivery] || 'neutral', speed, undefined, 'conversational');
+          turn.tap = observation?.tap;
+          turn.renderer = observation?.renderer;
+          turn.tap?.start();
+          score = player.play(phrase, intentions[delivery] || 'neutral', speed, preferences, 'conversational');
+          if (score.duration > 5) turn.tap?.discard();
           poll = setInterval(() => {
             const progress = sample();
             if (progress.stalled) finish(Error('Organism playback stalled.'));
@@ -240,10 +275,14 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
     });
   }
 
-  function stop() { speaking?.cancel(); }
+  function stop() {
+    speaking?.cancel();
+    observation?.tap?.discard(); // The audio may have ended while analysis is still pending.
+  }
 
   function duck() {
     if (!speaking || !player) return;
+    speaking.tap?.discard();
     player.duck(true);
     clearTimeout(duckTimer);
     duckTimer = setTimeout(() => player?.duck(false), 350);
@@ -353,11 +392,12 @@ export function createAudio({onDraft, onTurn, onInterrupt, onError, onMic, onAct
   function close() {
     stopMic();
     stop();
+    stopObservation();
     lastSpoken = '';
     echoUntil = 0;
     context?.close().catch(() => {});
     setup = player = context = browserVoice = null;
   }
 
-  return {init, prepare, speak, stop, startMic, stopMic, close};
+  return {init, prepare, speak, stop, stopObservation, startMic, stopMic, close};
 }
