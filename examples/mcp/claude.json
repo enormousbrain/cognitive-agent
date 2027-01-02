@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "enormous_brain": {
+      "type": "stdio",
+      "command": "/absolute/path/to/cognitive-agent/.venv/bin/python",
+      "args": ["-I", "/absolute/path/to/cognitive-agent/examples/mcp/serve.py"],
+      "env": {
+        "EB_ENTITY_ID": "${EB_ENTITY_ID}",
+        "EB_API_KEY": "${EB_API_KEY}",
+        "EB_BASE_URL": "${EB_BASE_URL:-http://127.0.0.1:8765}"
+      }
+    }
+  }
+}

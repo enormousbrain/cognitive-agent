@@ -10,6 +10,8 @@ Run `python -m cognitive_agent.lab` and open [the developer console](http://127.
 
 Use [the v1 API and Python SDK](docs/api.md) with a scoped key. The [API-only host](docs/public-host.md) keeps operator controls out of its routes.
 
+[Connect a local coding assistant](docs/mcp.md) using the optional read-first MCP server. Client setup and runnable integrations are in [examples/mcp](examples/mcp).
+
 ## Core mechanisms
 
 - Identity, principles, capabilities and permissions.

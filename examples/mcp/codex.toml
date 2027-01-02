@@ -1,0 +1,4 @@
+[mcp_servers.enormous_brain]
+command = "/absolute/path/to/cognitive-agent/.venv/bin/python"
+args = ["-I", "/absolute/path/to/cognitive-agent/examples/mcp/serve.py"]
+env_vars = ["EB_ENTITY_ID", "EB_API_KEY", "EB_BASE_URL"]
