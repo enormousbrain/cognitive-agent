@@ -8,6 +8,8 @@ The entity is not its language model, conversation, device, voice, or UI. It is 
 
 Run `python -m cognitive_agent.lab` and open [the developer console](http://127.0.0.1:8765/entities). [Configure an entity](docs/console.md), compare model and voice routes, or [try voice attunement](docs/attunement.md) in My entities.
 
+Use [the v1 API and Python SDK](docs/api.md) with a scoped key. The [API-only host](docs/public-host.md) keeps operator controls out of its routes.
+
 ## Core mechanisms
 
 - Identity, principles, capabilities and permissions.

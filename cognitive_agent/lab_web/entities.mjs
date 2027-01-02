@@ -39,7 +39,13 @@ async function task(fn) {
   }
 }
 
+function hideKey() {
+  $('secret').hidden = true;
+  $('token').textContent = '';
+}
+
 function stop() {
+  hideKey();
   speaking?.abort();
   audio?.close();
   mic = false;
@@ -55,7 +61,69 @@ function tabs(pane) {
   }
   if (pane === 'edit' && !creating) populate(current.config);
   if (pane === 'play') chat();
+  if (pane === 'integrate') integrations();
 }
+
+function integrations() {
+  $('access').hidden = meta.hosted;
+  $('pilot').hidden = !meta.hosted;
+  if (meta.hosted) return;
+  $('keys').replaceChildren();
+  $('sample').textContent = [
+    'export EB_BASE_URL=' + location.origin, 'export EB_ENTITY_ID=' + current.id,
+    "python - <<'PY'", 'from cognitive_agent.sdk import EntityClient',
+    'client = EntityClient.from_env()', 'print(client.describe())',
+    '# With read + talk permission, uncomment to send one turn.',
+    '# print(client.turn("Hello")["reply"])', 'PY'
+  ].join('\n');
+  $('endpoint').textContent = location.origin + '/v1/entities/' + current.id;
+  for (const key of current.keys) {
+    const row = document.createElement('div'), label = document.createElement('span');
+    row.className = 'row key';
+    label.textContent = key.label + ' · ' + (key.scope === 'talk' ? 'read + talk' : 'read') +
+      ' · ' + key.used + ' turns';
+    const revoke = document.createElement('button');
+    revoke.textContent = 'Revoke';
+    revoke.className = 'danger';
+    revoke.onclick = () => {
+      if (!confirm('Revoke this key and its sessions and delete its conversation?')) return;
+      task(async () => {
+        hideKey();
+        await post({action:'revoke',...scope(),key_id:key.id});
+        await refreshKeys();
+      });
+    };
+    row.append(label,revoke);
+    $('keys').append(row);
+  }
+}
+
+async function refreshKeys() {
+  current = await post({action:'get',id:current.id});
+  records.set(current.id,current);
+  integrations();
+}
+
+$('issue').onsubmit = event => {
+  event.preventDefault();
+  task(async () => {
+    hideKey();
+    const answer = await post({action:'issue',...scope(),label:$('grant').value,scope:$('scope').value});
+    $('issue').reset();
+    $('copy').textContent = 'Copy';
+    if (!document.hidden) {
+      $('token').textContent = answer.token;
+      $('secret').hidden = false;
+    } else warning('Key issued while hidden. Revoke it and issue a new one.');
+    await refreshKeys();
+  });
+};
+$('copy').onclick = () => task(async () => {
+  await navigator.clipboard.writeText($('token').textContent);
+  $('copy').textContent = 'Copied';
+});
+$('hide').onclick = hideKey;
+document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
 
 function roster() {
   $('count').textContent = records.size;
@@ -81,6 +149,7 @@ function display(item) {
   $('empty').hidden = !!item;
   $('main').hidden = !item;
   $('message').value = '';
+  $('issue').reset();
   $('link').hidden = meta.hosted;
   document.querySelector('.tabs').hidden = false;
   if (!item) return;
@@ -127,6 +196,7 @@ function updateLabels() {
 }
 
 function start(config = defaults) {
+  $('issue').reset();
   creating = true;
   $('empty').hidden = true;
   $('main').hidden = false;
