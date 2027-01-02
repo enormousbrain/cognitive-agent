@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "cognitive_agent/lab_web"
 MODULES = """__init__ core store models lumen lumen_stream initiative reactions talk personal
 registry private_store retention voice_memory study study_probes meeting loan social social_api
-continuity recall studio rehearsal becoming entities playground hosted_auth hosted_store hosted_console""".split()
+continuity recall studio rehearsal becoming entities playground hosted_auth hosted_store hosted_console hosted_keys""".split()
 ASSETS = "account.mjs beta.mjs beta.css entities.css entities.mjs lumen-audio.mjs".split()
 
 
@@ -52,7 +52,7 @@ def build(out):
         "headers": [{"source": "/(.*)", "headers": [{"key": k, "value": v} for k, v in headers.items()]}],
         "rewrites": [{"source": path, "destination": "/console.html"} for path in ("/entities", "/entities/")]
         + [{"source": "/entities/" + path, "destination": "/api/hosted"}
-           for path in ("status", "console")],
+           for path in ("status", "console", "v1/:path*")],
     }
     (out / "vercel.json").write_text(json.dumps(config, indent=2) + "\n")
 

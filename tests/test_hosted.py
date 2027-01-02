@@ -75,3 +75,31 @@ class Hosted(unittest.TestCase):
         with patch.object(hosted,"rpc",side_effect=RuntimeError("internal")):
             data, _ = self.request("/entities/status", status=503)
             self.assertEqual(data, {"error":"unavailable"})
+
+    def test_v1_requires_a_server_bearer_not_the_console_cookie(self):
+        url = "/entities/v1/" + "b"*32
+        token = "ebk_" + "t"*43
+        auth = {"Authorization":"Bearer "+token}
+        self.request(url, status=401, Cookie=hosted.COOKIE+"=not-a-token")
+        self.request(url, status=403, Origin=hosted.ORIGIN, **auth)
+        self.request(url+"/turns", {"message":"secret","request_id":"1","role":"admin"},400,**auth)
+        self.request(url+"/sessions", {"scope":"talk"},400,**auth)
+        profile = dict(id="b"*32,name="Demo",model="mock",voice="Text",input="text",revision=1,
+                       capabilities=["read","session"],memory={"a":"synthetic"})
+        with patch.object(hosted,"rpc",return_value=profile) as call:
+            result,cookie = self.request(url, **auth)
+            self.assertEqual(result["name"], "Demo")
+            self.assertNotIn("memory", result)
+            self.assertIsNone(cookie)
+            self.assertNotIn(token,str(call.call_args))
+        with patch.object(hosted,"rpc",return_value={"expires_at":300}) as call:
+            result,_ = self.request(url+"/sessions", {"subject":"person_example"},**auth)
+            self.assertTrue(result["token"].startswith("ebs_"))
+            self.assertNotIn("person_example",str(call.call_args))
+            self.assertNotIn(result["token"],str(call.call_args))
+
+    def test_anonymous_console_cannot_create_or_rotate_a_key(self):
+        for action in ("issue","rotate"):
+            body = dict(action=action,account="unknown",id="b"*32,revision=1)
+            body.update(dict(label="demo",scope="read") if action=="issue" else dict(key_id="a"*32))
+            self.request(body=body,status=401,Origin=hosted.ORIGIN)

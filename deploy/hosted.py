@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from cognitive_agent import hosted_auth, hosted_console
+from cognitive_agent import hosted_auth, hosted_console, hosted_keys
 from cognitive_agent.models import ChatCompletionsFaculty
 from cognitive_agent.hosted_store import rpc
 from cognitive_agent.playground import Problem
@@ -69,6 +69,9 @@ class handler(BaseHTTPRequestHandler):
         if len(cookies) > 1:
             raise ValueError
         session = cookies[0] if cookies else ""
+        if body.get("action") in hosted_keys.ACTIONS:
+            account = body.pop("account")
+            return 200, hosted_keys.manage(body, rpc, hosted_auth.session_digest(session), account)
         if body.get("action") in hosted_console.ACTIONS:
             account = body.pop("account")
             return 200, hosted_console.manage(body, rpc, hosted_auth.session_digest(session),
@@ -76,8 +79,30 @@ class handler(BaseHTTPRequestHandler):
         data, self.cookie = hosted_auth.handle(body, rpc, session)
         return 200, data
 
+    def bearer(self):
+        if "Origin" in self.headers or "Sec-Fetch-Site" in self.headers:
+            raise Problem(403, "server_requests_only")
+        scheme, _, token = self.single("Authorization").partition(" ")
+        if scheme.lower() != "bearer":
+            raise Problem(401, "unauthorized")
+        hosted_keys.token_digest(token)
+        return token
+
+    def api(self, entity_id, suffix):
+        bearer = self.bearer()
+        if self.command == "GET" and suffix is None:
+            return 200, hosted_keys.describe(rpc, entity_id, bearer)
+        if self.command == "POST" and suffix == "/sessions":
+            return 200, hosted_keys.session(rpc, entity_id, bearer, self.payload(1024))
+        if self.command == "POST" and suffix == "/turns":
+            return 200, hosted_console.api_turn(rpc, entity_id, bearer, self.payload(24576), *self.gateway())
+        raise Problem(405, "method_not_allowed")
+
     def route(self):
         path = urlsplit(self.path).path
+        match = re.fullmatch(r"/entities/v1/([0-9a-f]{32})(/turns|/sessions)?", path)
+        if match:
+            return self.api(*match.groups())
         if path == "/entities/status" and self.command == "GET":
             if not rpc("health", {}).get("ready"):
                 raise Problem(503, "unavailable")

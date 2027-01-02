@@ -55,7 +55,7 @@
 <div id="integrate" hidden>
 <div id="access" hidden>
 <h4>API keys</h4>
-<p>Issue one key per integration and person. Each key has its own conversation. Sessions made with that key share its conversation. Keep credentials in the backend’s secret environment.</p>
+<p id="key-intro">Issue one key per integration and person. Each key has its own conversation. Sessions made with that key share its conversation. Keep credentials in the backend’s secret environment.</p>
 <form id="issue" class="row">
 <input id="grant" aria-label="Integration name" maxlength="40" placeholder="Integration name" required autocomplete="off">
 <select id="scope" aria-label="Permissions"><option value="read">Read</option><option value="talk">Read + talk</option></select>
@@ -64,8 +64,8 @@
 <div id="secret" hidden><p>Save this key now. It appears only once.</p>
 <div class="row"><code id="token"></code><button id="copy">Copy</button><button id="hide">Dismiss</button></div></div>
 <div id="keys"></div>
-<h4>Python quickstart</h4>
-<p>Set EB_API_KEY separately in your backend. Run from the repository root.</p>
+<h4 id="quickstart">Python quickstart</h4>
+<p id="key-help">Set EB_API_KEY separately in your backend. Run from the repository root.</p>
 <pre id="sample"></pre>
 <p id="endpoint"></p>
 </div>
