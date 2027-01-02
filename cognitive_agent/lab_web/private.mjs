@@ -1,4 +1,5 @@
 import {createAudio} from './lumen-audio.mjs';
+import {audition, decision as voiceDecision, describe, evidence, original, plan, sample} from './voice-development.mjs';
 
 // One opportunity per private attachment. The trial clock never runs here.
 // An in-flight check may already have reserved a question. Cancel delivery,
@@ -63,6 +64,7 @@ const pct = value => Math.round(value * 100) + '%';
 const visible = () => !document.hidden && document.hasFocus();
 let client, session, active, listening = false, requesting = false;
 let config, takePhrase, editing, signingIn = false;
+let preview;
 
 function gate(id, message = '') {
   for (const key of ['loading','login','verify','consent','unavailable','retry']) $(key).hidden = id !== key;
@@ -71,7 +73,7 @@ function gate(id, message = '') {
 
 function account({enabled = true, email}) {
   $('account').textContent = email || '';
-  $('allow').checked = $('aloud').checked = false;
+  $('allow').checked = $('aloud').checked = $('develop').checked = false;
   $('login').reset();
   $('verify').reset();
   $('sent-to').textContent = '';
@@ -123,7 +125,93 @@ function message(label, text) {
   return body;
 }
 
+function voicePlan(automatic = false) {
+  return plan({own:$('voice').value === 'own', recipe:session?.voice?.recipe,
+    preset:$('voice').value, rate:Number($('speed').value), learn:$('learning').checked, automatic});
+}
+
+function endPreview() {
+  if (!preview) return;
+  preview.abort();
+  preview = null;
+  if (session) controls();
+}
+
+async function hear(button, recipe) {
+  const same = preview?.button === button;
+  endPreview();
+  if (same || !session || !config.instrument || active || editing || listening || requesting || session.writing) return;
+  disarm();
+  const current = preview = new AbortController();
+  current.button = button;
+  controls();
+  try {
+    await audition(audio, recipe, current.signal);
+  } catch (err) {
+    if (!current.signal.aborted) warn(err.message);
+  } finally {
+    if (preview === current) endPreview();
+  }
+}
+
+function showVoice(voice) {
+  const {count, recipe, last, history} = voice;
+  $('takes').textContent = count + (count === 1 ? ' reply heard' : ' replies heard');
+  $('preference').textContent = describe(recipe);
+  $('original').onclick = () => hear($('original'), original);
+  $('current').onclick = () => hear($('current'), recipe);
+  $('current').hidden = !history.length;
+  $('voice-details').hidden = !last;
+  $('reading').textContent = $('changes').textContent = '';
+  if (!last) return;
+  const {heard, pace, target, renderer, delivery, at} = last;
+  const when = time => new Date(time * 1000).toLocaleString([], {
+    month:'short', day:'numeric', hour:'numeric', minute:'2-digit'
+  });
+  $('reading').append(node('small', when(at) + ' · ' + renderer + ' · ' + delivery),
+    node('small', 'Spoke with ' + describe(last.recipe)));
+  function row(name, actual, goal) {
+    const line = node('div', name, 'line');
+    line.append(node('span', actual + (goal == null ? '' : ' / target ' + goal)));
+    $('reading').append(line);
+  }
+  row('Words per second', pace, target.pace);
+  row('Span in semitones', heard.range, target.span);
+  if (target.ending != null) row('Ending in semitones', heard.finalChange, target.ending);
+  else row('Ending', 'Excluded from learning');
+  row('Median pitch', heard.medianHz + ' Hz');
+  if (!config.instrument) return;
+  if (history.length) $('changes').append(node('small', 'Recent changes · Tap to hear'));
+  for (const item of history.slice().reverse()) {
+    const button = node('button', '#' + item.count + ' · ' + describe(item.recipe));
+    button.title = when(item.at);
+    button.onclick = () => hear(button, item.recipe);
+    $('changes').append(button);
+  }
+}
+
+function voiceControls(busy) {
+  if (!session?.voice) return;
+  const {count} = session.voice;
+  const own = $('voice').value === 'own';
+  $('manual-rate').hidden = own;
+  $('learning').disabled = !!active || !own;
+  $('reset-voice').disabled = busy;
+  $('audition-note').textContent = !config.instrument ? '' : listening || requesting ?
+    'Stop the mic to compare voices.' : '“I want to try that again.” Recreated here without saving a turn.';
+  for (const button of document.querySelectorAll('#listen button, #changes button')) {
+    button.disabled = busy || listening || requesting;
+    button.setAttribute('aria-pressed', String(button === preview?.button));
+  }
+  $('voice-status').textContent = !config.instrument ? 'Learning needs Organism audio.' :
+    !own ? 'Manual voice this visit. Select Lumen’s voice in Settings to resume.' :
+    !$('learning').checked ? (count ? 'Saved voice restored. Learning is off.' : 'Learning is off.') :
+    session.skipped || voiceDecision(session.voice);
+}
+
 function update(state, redraw = false) {
+  session.voice = state.voice;
+  showVoice(state.voice);
   showView(state.view);
   $('confidence').textContent = pct(state.confidence);
   $('entries').textContent = '';
@@ -164,6 +252,7 @@ function receipt(text, pending = false) {
 
 function controls() {
   const busy = !!(active || editing || session?.writing);
+  voiceControls(busy);
   $('cut').hidden = !active;
   $('status').textContent = active?.status || (requesting ? 'Opening mic…' : listening ? 'Listening' : 'Ready');
   $('mic').setAttribute('aria-pressed', String(listening || requesting));
@@ -232,6 +321,7 @@ function stop() {
 }
 
 function activity() {
+  endPreview();
   disarm();
   if (active?.message === null) stop();
 }
@@ -246,9 +336,14 @@ function finish(turn, cut) {
     const s = session;
     s.writing = true;
     receipt('Saving…', true);
-    s.pending = client.commit({message:turn.message, reply:turn.reply, cut}).then(state => {
+    const voice = evidence(turn, cut);
+    s.pending = client.commit({message:turn.message, reply:turn.reply, cut, voice}).then(state => {
       if (session !== s) return;
       s.writing = false;
+      if (turn.plan.observe) {
+        s.skipped = state.voice.count > s.voice.count ? '' : cut ? 'Interrupted reply skipped.' :
+          'No clear sample this turn. Waiting for another reply.';
+      }
       update(state);
     }).catch(error => {
       s.unconfirmed = true;
@@ -273,16 +368,17 @@ const audio = createAudio({
   onMic: value => { listening = value; requesting = false; if (session) controls(); }
 });
 
-async function prepare(s) {
+async function prepare(s, settings = voicePlan()) {
   if (!$('sound').checked) return false;
   try {
-    const info = await audio.prepare($('voice').value, Number($('speed').value));
+    const info = await audio.prepare(settings.preset, settings.rate, settings);
     if (session !== s) return false;
     if (info) $('renderer').textContent = info.renderer + ' voice';
     return true;
   } catch (err) {
     if (session === s) {
-      $('sound').checked = false;
+      $('sound').checked = $('learning').checked = false;
+      audio.stopObservation();
       warn(err.message + ' Continuing in text.');
     }
     return false;
@@ -314,11 +410,14 @@ function queue(turn, flush) {
       turn.status = 'Speaking';
       controls();
       const before = turn.reply ? turn.reply + ' ' : '';
-      await audio.speak(chunk.trim(), turn.delivery, turn.controller.signal, heard => display(turn, before + heard));
+      const result = await audio.speak(chunk.trim(), turn.delivery, turn.controller.signal,
+        heard => display(turn, before + heard));
+      if (active === turn) sample(turn, chunk, result);
     }).catch(error => {
       if (active !== turn) return;
       turn.muted = true;
-      $('sound').checked = false;
+      $('sound').checked = $('learning').checked = false;
+      audio.stopObservation();
       display(turn, turn.received);
       warn(error.message + ' Continuing in text.');
     });
@@ -327,6 +426,7 @@ function queue(turn, flush) {
 
 function send(text) {
   if (!session || !text.trim() || editing) return;
+  endPreview();
   if (text.length > 1000) { warn('Please use a shorter message.'); return; }
   disarm();
   stop();
@@ -340,8 +440,10 @@ async function reply(input, question = '') {
   warn('');
   $('empty').hidden = true;
   if (!automatic) message('You', input);
-  const ready = prepare(s);
+  const settings = voicePlan(automatic);
+  const ready = prepare(s, settings);
   const turn = active = {
+    plan:settings,
     message:input, accepted:automatic, status:automatic ? 'Following up' : 'Thinking…',
     node:message(automatic ? 'Lumen · Follow-up' : 'Lumen', ''),
     reply:'', received:question, buffer:question, controller:new AbortController(),
@@ -387,18 +489,21 @@ async function reply(input, question = '') {
 
 function edit(kind, entry) {
   if (editing || active || !session || session.writing) return;
+  endPreview();
   disarm();
   audio.stopMic();
   editing = {kind, entry};
   const correct = kind === 'correct';
-  $('edit-title').textContent = correct ? 'Correct your message' :
+  $('edit-title').textContent = kind === 'voice' ? 'Reset Lumen’s voice?' : correct ? 'Correct your message' :
     entry ? 'Forget this exchange?' : 'Forget all exchanges?';
-  $('edit-note').textContent = entry
-    ? 'This also removes all of Lumen’s replies from this point on. Your later messages stay saved. You cannot undo this.'
-    : 'This deletes your saved exchanges and relationship history on all devices. You cannot undo this.';
+  $('edit-note').textContent = kind === 'voice'
+    ? 'Delete all voice measurements and preferences across your devices and pause learning here. Your conversation stays saved.'
+    : entry
+      ? 'This resets Lumen’s learned voice and removes all replies from this point on. Your later messages stay saved. You cannot undo this.'
+      : 'This deletes saved exchanges, voice preferences and relationship history on all devices. You cannot undo this.';
   $('correction').hidden = !correct;
   $('correction').value = correct ? entry.message : '';
-  $('confirm').textContent = correct ? 'Save correction' : 'Forget';
+  $('confirm').textContent = correct ? 'Save correction' : kind === 'voice' ? 'Reset voice' : 'Forget';
   $('confirm').classList.toggle('erase', !correct);
   $('editor').showModal();
   controls();
@@ -424,8 +529,12 @@ async function saveEdit(event) {
   try {
     await s.pending;
     if (session !== s) return;
-    const state = await (entry ? client.edit(entry.id, text) : client.forget());
+    const state = await (kind === 'voice' ? client.resetVoice() : entry ? client.edit(entry.id, text) : client.forget());
     if (session !== s) return;
+    $('learning').checked = false;
+    audio.stopObservation();
+    s.skipped = '';
+    $('voice-details').open = false;
     s.writing = false;
     clearEdit();
     update(state, true);
@@ -440,6 +549,7 @@ async function saveEdit(event) {
 
 function clearRoom() {
   session = null;
+  endPreview();
   if (active) {
     clearTimeout(active.timeout);
     active.controller.abort();
@@ -454,8 +564,14 @@ function clearRoom() {
   document.body.classList.remove('solo');
   $('observer').hidden = false;
   for (const key of ['log','confidence','entries','cause','intent','delivery','goals','signals',
-    'status','warning','draft','receipt','reason','verdict','score','renderer']) $(key).textContent = '';
-  for (const key of ['service','history','allow','aloud','sound']) $(key).checked = false;
+    'status','warning','draft','receipt','reason','verdict','score','renderer','preference','reading',
+    'voice-status','changes','takes','audition-note']) $(key).textContent = '';
+  for (const key of ['service','history','allow','aloud','sound','learning','develop']) $(key).checked = false;
+  $('current').onclick = $('original').onclick = null;
+  $('voice-details').open = false;
+  $('voice').selectedIndex = 0;
+  $('speed').value = '1.35';
+  $('speed').oninput();
   $('message').value = '';
   $('model').value = 'mock';
   $('silence').hidden = true;
@@ -498,6 +614,7 @@ async function attach() {
   const allow = $('allow').checked;
   const s = session = {pending:Promise.resolve(), writing:false};
   $('sound').checked = $('aloud').checked;
+  $('learning').checked = $('sound').checked && $('develop').checked && config.instrument;
   // Prepare inside the explicit user gesture, before any network round trip.
   const ready = prepare(s);
   try {
@@ -575,7 +692,23 @@ function bind() {
   $('model').onchange = () => { $('history').checked = false; controls(); };
   $('history').onchange = controls;
   $('speed').oninput = () => { $('rate').textContent = Number($('speed').value).toFixed(2) + '×'; };
-  $('sound').onchange = () => { warn(''); prepare(session); };
+  $('develop').onchange = () => {
+    if ($('develop').checked) $('aloud').checked = true;
+  };
+  $('aloud').onchange = () => {
+    if (!$('aloud').checked) $('develop').checked = false;
+  };
+  $('sound').onchange = $('voice').onchange = $('learning').onchange = async event => {
+    activity();
+    if (event.target === $('learning') && $('learning').checked) $('sound').checked = true;
+    if (!$('sound').checked || $('voice').value !== 'own') $('learning').checked = false;
+    if (!$('learning').checked) audio.stopObservation();
+    session.skipped = '';
+    warn('');
+    controls();
+    await prepare(session);
+    if (session) controls();
+  };
   $('silence').onclick = activity;
   $('cut').onclick = stop;
   $('message').oninput = activity;
@@ -586,6 +719,7 @@ function bind() {
     send(text);
   };
   $('mic').onclick = () => {
+    endPreview();
     if (listening || requesting) { audio.stopMic(); return; }
     warn('');
     requesting = true;
@@ -594,6 +728,7 @@ function bind() {
     audio.startMic($('service').checked);
   };
   $('forget').onclick = () => edit('all');
+  $('reset-voice').onclick = () => edit('voice');
   $('cancel').onclick = clearEdit;
   $('editor').oncancel = event => {
     event.preventDefault();
@@ -606,7 +741,7 @@ function bind() {
     if (document.hidden && session) leave();
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !editing) { disarm(); stop(); }
+    if (event.key === 'Escape' && !editing) { endPreview(); disarm(); stop(); }
   });
 }
 
@@ -634,11 +769,15 @@ async function boot() {
         takePhrase = policy.takePhrase;
       }
       $('voice').textContent = $('model').textContent = '';
+      const instrument = device.engine === 'Organism' && device.voices.includes('Velvet');
+      $('voice-consent').hidden = $('override').hidden = $('learning-choice').hidden = $('listen').hidden = !instrument;
+      $('development').hidden = false;
+      if (instrument) $('voice').add(new Option('Lumen’s voice', 'own'));
       for (const name of device.voices) $('voice').add(new Option(name, name));
-      if (device.voices.includes('Velvet')) $('voice').value = 'Velvet';
+      $('voice').selectedIndex = 0;
       $('engine').textContent = device.engine + ' voice';
       for (const model of meta.models) $('model').add(new Option(model.name, model.label));
-      config = meta;
+      config = {...meta, instrument};
     }
     account(identity);
   } catch (err) {

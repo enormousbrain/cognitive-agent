@@ -73,10 +73,14 @@
     <div id="consent" hidden>
       <h2>Ready to talk in private?</h2>
       <small id="account"></small>
-      <p>Continuing here loads and saves up to 32 recent exchanges as text in Supabase. Lumen stores no audio. You can correct or forget exchanges in the observer.</p>
+      <p>Supabase saves up to 32 exchanges as text and restores Lumen’s voice across your devices. Lumen stores no audio. Manage both in the observer.</p>
       <p>Offline replies use rules. If you choose a model it receives new messages and a public cue. Sharing recent history is optional.</p>
       <label><input type="checkbox" id="allow"> Let Lumen ask about an unfinished topic when I return.</label>
       <label><input type="checkbox" id="aloud"> Play replies aloud on this device.</label>
+      <div id="voice-consent" hidden>
+        <label><input type="checkbox" id="develop"> Let Lumen learn from its own voice this visit.</label>
+        <small>Turns on spoken replies. Saves sound measurements and preferences separately from messages. Use this preview on both devices. Reset voice before returning to an older version.</small>
+      </div>
       <button id="attach" class="primary">Continue privately</button>
       <button id="sign-out" class="plain">Sign out on this device</button>
     </div>
@@ -86,7 +90,8 @@
 </div>
 <section id="options" hidden aria-label="Conversation settings">
   <label>Speaking voice<select id="voice"></select><small id="renderer"></small></label>
-  <label>Speed <output id="rate">1.35×</output><input id="speed" type="range" min=".75" max="1.75" step=".05" value="1.35"></label>
+  <label id="manual-rate">Speed <output id="rate">1.35×</output><input id="speed" type="range" min=".75" max="1.75" step=".05" value="1.35"></label>
+  <small id="override" hidden>Choosing a preset overrides Lumen’s voice for this visit and pauses learning.</small>
   <div>
     <label><input type="checkbox" id="service"> Allow browser recognition that may send audio off device</label>
     <small>Voice input starts only when you tap the mic. It uses on-device English recognition by default.</small>
@@ -124,6 +129,24 @@
   </section>
   <aside id="observer" aria-label="Cognitive observer">
     <div class="line"><h2>Cognitive observer</h2><span class="live">Private</span></div>
+    <section id="development" aria-labelledby="voice-title" hidden>
+      <div class="line"><h3 id="voice-title">Finding my voice</h3><span class="tag" id="takes"></span></div>
+      <strong id="preference"></strong>
+      <div class="line" id="listen">
+        <button id="original">Hear original</button>
+        <button id="current">Hear current</button>
+      </div>
+      <small id="audition-note"></small>
+      <label id="learning-choice"><input id="learning" type="checkbox"> Learn from spoken replies</label>
+      <p id="voice-status" role="status"></p>
+      <small id="voice-privacy">Lumen measures its own audio on this device. Your account keeps the latest measurements and voice changes. Use this preview until you reset voice.</small>
+      <details id="voice-details" hidden>
+        <summary>What Lumen heard</summary>
+        <div id="reading"></div>
+        <div id="changes"></div>
+        <button class="plain" id="reset-voice">Reset voice</button>
+      </details>
+    </section>
     <section>
       <div class="line"><h3>On your return</h3><span id="verdict" class="tag"></span></div>
       <p id="reason"></p>

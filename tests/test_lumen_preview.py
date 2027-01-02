@@ -265,12 +265,13 @@ class PackageTests(unittest.TestCase):
                 "becoming.css", "becoming.mjs", "becoming-audio.mjs",
                 "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
+                "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
                 "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
                 "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")}
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
                 "entities", "studio", "becoming", "rehearsal",
-                "personal", "private_api", "private_store",
+                "personal", "private_api", "private_store", "voice_memory",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})
@@ -288,6 +289,11 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(headers["Permissions-Policy"], "microphone=()")
                 else:
                     self.assertNotIn("microphone=()", headers.get("Permissions-Policy", ""))
+            analysis = next(h for h in config["headers"] if h["source"] == r"/voice-analysis\.mjs")
+            headers = {h["key"]: h["value"] for h in analysis["headers"]}
+            self.assertIn("no-store", headers["Cache-Control"])
+            self.assertIn("script-src 'self';", headers["Content-Security-Policy"])
+            self.assertIn("connect-src 'none'", headers["Content-Security-Policy"])
             worker = next(h for h in config["headers"] if h["source"] == r"/rehearsal-worker\.mjs")
             policy = next(h["value"] for h in worker["headers"] if h["key"] == "Content-Security-Policy")
             self.assertIn("script-src 'self' 'wasm-unsafe-eval';", policy)

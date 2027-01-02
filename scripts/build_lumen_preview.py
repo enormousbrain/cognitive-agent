@@ -16,11 +16,12 @@ PUBLIC = ("lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.
           "becoming.css", "becoming.mjs", "becoming-audio.mjs",
           "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
           "private.html", "private.css", "private.mjs", "private-client.mjs",
+          "voice-development.mjs", "voice-tap.mjs", "voice-analysis.mjs", "voice-worklet.mjs",
           "continuity.html", "continuity.css", "continuity.mjs", "continuity-store.mjs", "handoff-clock.mjs",
           "social.html", "social.css", "social.mjs", "social-memory.mjs", "relationships.mjs")
 PYTHON = ("__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
           "entities", "studio", "becoming", "rehearsal",
-          "personal", "private_api", "private_store",
+          "personal", "private_api", "private_store", "voice_memory",
           "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")
 
 
@@ -85,6 +86,11 @@ def build(output, bundle_supabase=False):
         "functions": {"api/lumen.py": {"includeFiles": "cognitive_agent/**"}},
         "rewrites": rewrites,
         "headers": [page_headers("private", speech=True), page_headers("studio", speech=True),
+                    {"source": "/voice-analysis\\.mjs", "headers": [
+                        {"key": "Content-Security-Policy", "value": (
+                            "default-src 'none'; script-src 'self'; connect-src 'none'")},
+                        {"key": "Cache-Control", "value": "private, no-store"},
+                    ]},
                     {"source": "/rehearsal-worker\\.mjs", "headers": [
                         {"key": "Content-Security-Policy", "value": (
                             "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")},
