@@ -1,10 +1,12 @@
 """Dedicated Entities function. No Lab, Studio, guest or filesystem controls."""
 from http.server import BaseHTTPRequestHandler
 import json
+import os
 import re
 from urllib.parse import urlsplit
 
-from cognitive_agent import hosted_auth
+from cognitive_agent import hosted_auth, hosted_console
+from cognitive_agent.models import ChatCompletionsFaculty
 from cognitive_agent.hosted_store import rpc
 from cognitive_agent.playground import Problem
 
@@ -46,6 +48,17 @@ class handler(BaseHTTPRequestHandler):
             raise ValueError
         return data
 
+    def gateway(self):
+        # Vercel injects the project-scoped OIDC credential at the edge.
+        if os.getenv("VERCEL") != "1" or os.getenv("VERCEL_ENV") != "production":
+            return {}, None
+        token = self.single("x-vercel-oidc-token") or os.getenv("VERCEL_OIDC_TOKEN")
+        if not token:
+            return {}, None
+        endpoint = "https://ai-gateway.vercel.sh/v1/chat/completions"
+        return {label: ChatCompletionsFaculty(label, endpoint, name) for label, name in (
+            ("gemini", "google/gemini-3.5-flash-lite"), ("openai", "openai/gpt-4.1-mini"))}, token
+
     def console(self):
         if (self.single("Origin") != ORIGIN or self.single("Sec-Fetch-Site") not in ("", "same-origin")
                 or "Authorization" in self.headers):
@@ -56,6 +69,10 @@ class handler(BaseHTTPRequestHandler):
         if len(cookies) > 1:
             raise ValueError
         session = cookies[0] if cookies else ""
+        if body.get("action") in hosted_console.ACTIONS:
+            account = body.pop("account")
+            return 200, hosted_console.manage(body, rpc, hosted_auth.session_digest(session),
+                                               account, *self.gateway())
         data, self.cookie = hosted_auth.handle(body, rpc, session)
         return 200, data
 

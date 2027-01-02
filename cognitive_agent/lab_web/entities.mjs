@@ -5,6 +5,8 @@ const defaults = {version:1, name:'', curiosity:.6, energy:.7, model:'mock', exp
   fallback:'mock', input:'text', voice:'Text', rate:1.35, history:false, daily_limit:100};
 const voices = ['Text','System','Velvet','Moth','Giant','Goblin','Ghost','Android'];
 const colors = ['#86e9ce','#ffba81','#bea6ff','#9dd6ff'];
+const cloud = document.getElementById('account');
+let account, cloudPost;
 let meta, current, busy = false, creating = false, audio, speaking, mic = false;
 const records = new Map();
 let face;
@@ -20,6 +22,11 @@ const ready = () => meta && !busy;
 const scope = () => ({id:current.id, revision:current.revision});
 
 async function post(body) {
+  if (cloud) {
+    if (!account) throw Error('Sign in to continue.');
+    if (body.action === 'turn') body.request_id = crypto.randomUUID();
+    return cloudPost({...body, account:account.id});
+  }
   const res = await fetch(meta.hosted ? '/api/lumen' : '/api/console', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify(meta.hosted ? {op:'sandbox', ...body} : body)
@@ -83,6 +90,10 @@ function renderMcp() {
 $('client').onchange = renderMcp;
 
 function integrations() {
+  if (cloud) {
+    $('access').hidden = true;
+    return;
+  }
   renderMcp();
   $('access').hidden = meta.hosted;
   $('pilot').hidden = !meta.hosted;
@@ -328,7 +339,7 @@ function chat() {
     config.input === 'browser' ? 'Browser recognition may send audio to its service.' : '',
     [config.model,config.explore].every(x => x === 'mock') ? 'Offline replies.' :
       'A configured model may receive the current message and public cues'+(config.history?' plus recent history.':'.'),
-    'Last 32 exchanges kept '+(meta.hosted?'in this tab.':'on this host.')
+    'Last 32 exchanges kept '+(meta.hosted?'in this tab.':cloud?'in this workspace.':'on this host.')
   ].join(' ').trim();
   $('mic').hidden = config.input === 'text';
   $('mic').textContent = 'Mic';
@@ -412,10 +423,13 @@ addEventListener('hashchange',() => {
   if (ready() && !meta.hosted && records.has(id)) select(id);
 });
 
-task(async () => {
-  meta = await (await fetch('/api/lumen')).json();
-  $('mode').textContent = meta.hosted ? 'Sandbox' : 'Local host';
-  $('notice').textContent = meta.hosted ?
+export function loadWorkspace(user, request) {
+  account = user;
+  cloudPost = request;
+  return task(async () => {
+  meta = cloud ? await post({action:'models'}) : await (await fetch('/api/lumen')).json();
+  $('mode').textContent = cloud ? 'Developer beta' : meta.hosted ? 'Sandbox' : 'Local host';
+  $('notice').textContent = cloud ? 'Private workspace · 3 entities · 100 daily turns shared across your account.' : meta.hosted ?
     'Sandbox · Profiles, chat and the demo limit reset on reload. Export a profile to keep it.' :
     'Local workspace · Profiles and playground history stay on this host.';
   for (const item of meta.models) {
@@ -435,4 +449,6 @@ task(async () => {
   const hash = location.hash.slice(1);
   const id = records.has(hash) ? hash : records.keys().next().value;
   display(!id || meta.hosted ? records.get(id) : await post({action:'get',id}));
-});
+  });
+}
+if (!cloud) loadWorkspace();
