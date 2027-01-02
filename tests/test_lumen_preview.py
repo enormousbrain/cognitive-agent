@@ -110,6 +110,18 @@ class PreviewTests(unittest.TestCase):
             draft.assert_not_called()
             self.stream.assert_not_called()
 
+    def test_stays_uses_only_synthetic_conversations(self):
+        trial = dict(op="stays", paths="different", story="stage", days=3, quiet=False)
+        with patch.object(handler, "gateway") as gateway, patch("deploy.lumen.private_api.respond") as private:
+            entities = self.request(trial)["entities"]
+            self.assertEqual([e["decision"]["topic"] for e in entities], ["Robotics", "Music"])
+            self.request(dict(trial, account="other"), status=400)
+            self.request(dict(trial, story="private transcript"), status=400)
+            self.request(trial, Origin="https://elsewhere.invalid", status=403)
+            gateway.assert_not_called()
+            private.assert_not_called()
+            self.stream.assert_not_called()
+
     def test_rehearsal_never_opens_a_private_session_or_gateway(self):
         trial = dict(op="rehearsal", version=1, history="different", listener="none", measurements={})
         with patch.object(handler, "gateway") as gateway, patch("deploy.lumen.private_api.respond") as private:
@@ -267,7 +279,7 @@ class PackageTests(unittest.TestCase):
             subprocess.run(command, check=True)
             assets = {"public/" + name for name in (
                 "lumen.html", "lumen.js", "lumen.css", "lumen-audio.mjs", "initiative.mjs",
-                "studio.html", "studio.css", "studio.mjs",
+                "studio.html", "studio.css", "studio.mjs", "stays.css", "stays.mjs",
                 "becoming.css", "becoming.mjs", "becoming-audio.mjs",
                 "rehearsal.css", "rehearsal.mjs", "rehearsal-worker.mjs", "rehearsal-render.mjs", "rehearsal-ear.mjs",
                 "private.html", "private.css", "private.mjs", "private-client.mjs",
@@ -278,7 +290,7 @@ class PackageTests(unittest.TestCase):
             python = {"cognitive_agent/" + name + ".py" for name in (
                 "__init__", "core", "store", "models", "lumen", "lumen_stream", "initiative", "reactions", "talk",
                 "entities", "studio", "becoming", "rehearsal",
-                "personal", "private_api", "private_store", "voice_memory", "registry",
+                "personal", "private_api", "private_store", "voice_memory", "registry", "retention", "stays",
                 "study", "study_probes", "meeting", "loan", "social", "social_api", "continuity", "recall")}
             self.assertEqual({p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()},
                              assets | python | {"vercel.json", "api/lumen.py"})

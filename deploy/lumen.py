@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from cognitive_agent import private_api, rehearsal, studio, talk
+from cognitive_agent import private_api, rehearsal, stays, studio, talk
 from cognitive_agent.models import ChatCompletionsFaculty
 
 
@@ -78,6 +78,8 @@ class handler(BaseHTTPRequestHandler):
                 return self.send_json(200, studio.evaluate(data))
             if isinstance(data, dict) and data.get("op") == "rehearsal":
                 return self.send_json(200, rehearsal.evaluate(data))
+            if isinstance(data, dict) and data.get("op") == "stays":
+                return self.send_json(200, stays.evaluate(data))
             faculties, token = self.gateway()
             if isinstance(data, dict) and data.get("op") == "private":
                 self.private_cookies = []

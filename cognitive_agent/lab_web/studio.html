@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/becoming.css">
 <link rel="stylesheet" href="/rehearsal.css">
+<link rel="stylesheet" href="/stays.css">
 <script type="module" src="/studio.mjs"></script>
 </head>
 <body>
@@ -22,8 +23,9 @@
       <p id="intro">Two minds start alike. Change their experiences and watch what they choose.</p></div>
     <label class="experiment">Experiment
       <select id="preset" disabled>
+        <option value="stays">What Stays With Me</option>
         <option value="hearing">Hearing myself · Voice rehearsals</option>
-        <option value="becoming">Becoming · 30 days</option>
+        <option value="becoming" selected>Becoming · 30 days</option>
         <option value="together">Becoming · Same experiences</option>
         <option value="reverse">Becoming · Swap histories</option>
         <option value="paths">Different paths</option>
@@ -38,6 +40,53 @@
   </div>
   <div id="error" role="alert" hidden></div>
   <p id="loading" role="status">Preparing both entities…</p>
+  <div id="stays-lab" hidden>
+    <section class="deck" aria-label="Memory experiment">
+      <div class="stays-settings">
+        <label>Early experiences<select id="stays-paths">
+          <option value="different">Different histories</option>
+          <option value="same">Same history</option>
+          <option value="swap">Swap histories</option>
+          <option value="unrelated">Nova has unrelated interests</option>
+        </select></label>
+        <label>Shared story<select id="stays-story">
+          <option value="stage">Robot &amp; guitar</option>
+          <option value="garden">Garden &amp; telescope</option>
+        </select></label>
+        <label>Time away<select id="stays-days">
+          <option value="1">1 day</option><option value="2">2 days</option>
+          <option value="3" selected>3 days</option><option value="4">4 days</option>
+          <option value="5">5 days</option><option value="6">6 days</option>
+          <option value="7">7 days</option><option value="8">8 days</option>
+        </select></label>
+        <label class="quiet-choice"><input id="stays-quiet" type="checkbox"> Ask for quiet</label>
+      </div>
+      <div id="stays-steps" role="group" aria-label="View a stage of the experiment">
+        <button><span>1</span>Early days</button>
+        <button><span>2</span>Shared story</button>
+        <button><span>3</span>40 turns later</button>
+        <button><span>4</span>On return</button>
+      </div>
+      <p id="stays-status" role="status"></p>
+      <button id="stays-retry" hidden>Try again</button>
+    </section>
+    <div id="stays-result" hidden>
+      <div class="stays-line">
+        <span id="stays-source" class="tag"></span>
+        <blockquote id="stays-quote"></blockquote>
+      </div>
+      <section id="stays-pair" aria-label="Sol and Nova"></section>
+    </div>
+    <footer>
+      <p>Synthetic conversations · Simulated devices and model switches · No model calls or account access</p>
+      <details><summary>How to read this experiment</summary>
+        <p>Try <strong>Same history</strong> to give Sol and Nova matching experiences. Then swap their histories. Does the question follow the entity or its past?</p>
+        <p>Choose <strong>Nova has unrelated interests</strong> with <strong>5 days</strong> away. Both may keep a memory while only one decides to ask. Inspect the scores to see why.</p>
+        <p>Importance measures how much an experience mattered at the time. Strength shows how much weight it still carries. Confidence reflects support for the information. Repeating one person’s claim cannot turn it into independent evidence.</p>
+        <p>A retained project can prompt a question during a private return. The 40 exchanges take ten minutes, so seven days away puts the project just outside its seven-day window. Ask for quiet to close the follow-up earlier. Inspect each memory to see what the entity could still recall on request.</p>
+      </details>
+    </footer>
+  </div>
   <div id="listening-lab" hidden>
     <section class="deck" aria-label="Hearing myself">
       <div class="recorder">
@@ -110,7 +159,10 @@
         </div>
         <div class="ribbons" aria-hidden="true"></div>
       </div>
-      <button id="open-hearing">Hear them rehearse <span aria-hidden="true">→</span></button>
+      <div class="more-labs">
+        <button id="open-stays">What Stays With Me <span aria-hidden="true">→</span></button>
+        <button id="open-hearing">Hear them rehearse <span aria-hidden="true">→</span></button>
+      </div>
     </section>
     <section class="twins" aria-label="Entity comparison"></section>
     <section class="comparison">

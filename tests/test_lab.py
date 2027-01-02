@@ -191,6 +191,7 @@ class LabTests(unittest.TestCase):
         base = self.lab_server()
         for asset, mime in (("/studio", "text/html"), ("/studio.css", "text/css"),
                             ("/studio.mjs", "application/javascript"), ("/becoming.css", "text/css"),
+                            ("/stays.mjs", "application/javascript"), ("/stays.css", "text/css"),
                             ("/becoming.mjs", "application/javascript"),
                             ("/becoming-audio.mjs", "application/javascript"),
                             ("/rehearsal.css", "text/css"), ("/rehearsal.mjs", "application/javascript"),
@@ -240,6 +241,19 @@ class LabTests(unittest.TestCase):
                     with self.assertRaises(HTTPError) as exc:
                         replay(**extra)
                     self.assertEqual(exc.exception.code, status)
+            talk.assert_not_called()
+            database.assert_not_called()
+
+    def test_stays_replays_the_story_without_external_services(self):
+        base = self.lab_server()
+        trial = dict(op="stays", paths="different", story="stage", days=3, quiet=False)
+        req = Request(base + "/api/lumen", json.dumps(trial).encode(),
+                      {"Content-Type": "application/json", "Origin": base})
+        with patch("cognitive_agent.lab.talk.respond") as talk, patch("sqlite3.connect") as database:
+            with urlopen(req) as response:
+                sol, nova = json.load(response)["entities"]
+            self.assertIn("robot", sol["decision"]["question"])
+            self.assertIn("guitar", nova["decision"]["question"])
             talk.assert_not_called()
             database.assert_not_called()
 

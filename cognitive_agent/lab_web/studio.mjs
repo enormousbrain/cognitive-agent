@@ -1,6 +1,7 @@
 // This page plays the reference host's observations. It never simulates a score.
 import {createGallery, dailyGuide, journeys} from "./becoming.mjs";
 import {createRehearsal} from "./rehearsal.mjs";
+import {createStays} from "./stays.mjs";
 
 const key = "cognitive-lab.studio.v1";
 const titles = {
@@ -333,15 +334,26 @@ async function start() {
   let preset = "becoming", events = presets.becoming, frames = initial.frames, step = 0;
   let timer = null, busy = false, lastDraw = 0, custom = [], saved = true;
   const gallery = createGallery(cards, {pause:stop, move:jump});
-  let rehearsal;
-  function hearing() {
+  let rehearsal, stays;
+  function openLab(name) {
+    if (busy) return;
     interrupt();
+    error("");
+    stays?.hide();
+    rehearsal?.hide();
     $("#studio").hidden = true;
-    $("#preset").value = "hearing";
-    put($("#intro"), "Hearing myself · What sounds right to me? What would I change for someone else?");
-    rehearsal ??= createRehearsal();
-    rehearsal.open();
-    window.history.replaceState(null, "", "#hearing");
+    $("#preset").value = name;
+    put($("h1"), name === "stays" ? "What Stays With Me" : "Entity Studio");
+    if (name === "stays") {
+      put($("#intro"), "One story, two listeners. What will Sol and Nova bring up days later?");
+      stays ??= createStays();
+      stays.open();
+    } else {
+      put($("#intro"), "Hearing myself · What sounds right to me? What would I change for someone else?");
+      rehearsal ??= createRehearsal();
+      rehearsal.open();
+    }
+    window.history.replaceState(null, "", "#" + name);
   }
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   function animate(ms) {
@@ -371,6 +383,7 @@ async function start() {
     $("#next").disabled = busy || step === events.length;
     $("#play").disabled = $("#scrub").disabled = busy || !events.length;
     $("#preset").disabled = busy;
+    $("#open-stays").disabled = $("#open-hearing").disabled = busy;
     $("#apply").disabled = busy || ($("#left").value === "idle" && $("#right").value === "idle");
     $("#day").disabled = $("#apply").disabled || frames[step]?.at > 29 * 86400;
   }
@@ -454,9 +467,11 @@ async function start() {
     ({social:"confidence", promise:"excitement"})[name] || "auto";
   $("#preset").onchange = event => {
     const next = event.target.value;
-    if (next === "hearing") return hearing();
+    if (next === "hearing" || next === "stays") return openLab(next);
     if ($("#studio").hidden) {
-      rehearsal.hide();
+      rehearsal?.hide();
+      stays?.hide();
+      put($("h1"), "Entity Studio");
       $("#studio").hidden = false;
       window.history.replaceState(null, "", location.pathname);
       show();
@@ -465,7 +480,8 @@ async function start() {
     $("#metric").value = metricFor(next);
     load(next, next === "custom" ? custom : presets[next], keep ? step : next === "custom" ? custom.length : 0);
   };
-  $("#open-hearing").onclick = hearing;
+  $("#open-hearing").onclick = () => openLab("hearing");
+  $("#open-stays").onclick = () => openLab("stays");
   $("#play").onclick = () => {
     gallery.stop();
     if (timer) return stop();
@@ -508,7 +524,7 @@ async function start() {
     show();
     error("The saved run couldn’t be loaded. Choose a new experiment.");
   }
-  if (location.hash === "#hearing") hearing();
+  if (["#hearing", "#stays"].includes(location.hash)) openLab(location.hash.slice(1));
   if (!motion.matches) requestAnimationFrame(animate);
 }
 
