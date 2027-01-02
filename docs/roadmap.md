@@ -60,7 +60,9 @@ The [Continuity experiment](continuity.md) exercises one synthetic episode
 across two simulated devices. It tests permission, silence and stale updates.
 The [private Studio pilot](private-lumen.md#my-entities) adds authenticated
 handoff for Lumen and two custom entities per account. Each has independent
-model and voice settings. Real-device validation, separate storage and leases
+model and voice settings. [What Stays With Me](what-stays.md) adds selective,
+opt-in memory beyond the recent journal and a controlled comparison of two
+listeners. Real-device validation, separate storage and leases
 per entity, developer credentials and robot clients remain open.
 
 Expose authenticated load/create/attach, observation ingestion, advance, action proposal and snapshot endpoints. Integrate with existing entity service and storage, not a disconnected parallel production identity. Define session leases, scope, revision conflict handling, transactional outbox and authorized adapters. Migrate one test entity first, then add opt-in handoff across browser and physical voice clients. Deployments and databases require separate review.

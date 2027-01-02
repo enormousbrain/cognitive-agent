@@ -8,6 +8,11 @@ Neither imports anything into a private conversation.
 
 ## My entities
 
+For optional long-term memory, see [What Stays With Me](what-stays.md).
+It starts off for each entity. Enabling it writes a version 3 record which
+requires the updated preview on all devices. The steps below work with
+the standard rolling journal alone.
+
 **Use the same updated preview on both devices.** Opening a previous Lumen
 journal preserves its exchanges and learned voice. Creating an entity or
 changing Lumen's settings saves a version 2 record that older previews
@@ -36,9 +41,10 @@ entity's retained messages, even in Offline mode. It looks for an explicit
 English introduction and one short detail, favoring “Remember that …” over
 a recent project or experience. It skips interrupted turns and some sensitive
 phrases. The recognizer can miss or misread information. It never takes your
-name from your login address or an assistant's guess. The evidence disappears
-when its source is edited away, forgotten or aged out. Use the observer's
-deletion controls to erase stored text.
+name from your login address or an assistant's guess. With long-term memory
+off, the evidence disappears when its source is edited away, forgotten or
+aged out. With retention enabled, a selected item can still answer after
+rollover. Use the observer's deletion controls to erase stored text.
 
 For a **live model** check, enable **Share up to six recent exchanges** and
 ask an open-ended question such as “What should I try next with my project?”
@@ -57,11 +63,11 @@ first. A long conversation can fill this space well before 32 exchanges.
 The entire account fits in one 128 KiB record. The active ID and revision
 guard against sending queued edits to the wrong entity.
 
-**Forget all** clears the selected conversation and learned voice while
+**Forget all** clears the selected conversation, retained items and learned voice while
 keeping the profile. **Entity profile → Delete entity** permanently removes
 a custom profile and its journal from the app. Lumen cannot be deleted.
 For compatibility with the previous voice preview, version 1 is written again
-only if all custom entities have been removed and Lumen is back to Offline,
+only if all custom entities have been removed, retention is off and Lumen is back to Offline,
 Adaptive and 1.35× preset speed. Keep using the new preview to keep your profiles.
 
 ## Try a real handoff

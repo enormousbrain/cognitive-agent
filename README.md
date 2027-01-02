@@ -86,6 +86,11 @@ changing the cognitive engine, see [Conversational faculties](docs/model-adapter
 
 ### Entity Studio
 
+Open [What Stays With Me](http://127.0.0.1:8765/studio#stays). Sol and
+Nova hear the same story. After 40 more exchanges, a model swap and three
+days away, see what each chooses to bring up. Try swapping their histories
+or asking for quiet. [Experiment guide and private opt-in](docs/what-stays.md).
+
 Open [Hearing myself](http://127.0.0.1:8765/studio#hearing) for a month of
 voice rehearsals. Choose **Hear rehearsals**, then change Mira's request on
 day 16. Compare each entity's personal preference with the voice it uses
