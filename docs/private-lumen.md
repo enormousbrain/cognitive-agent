@@ -1,10 +1,68 @@
-# Talk to Lumen across devices
+# Private conversations across devices
 
 **Private memory** is the signed-in mode of [Talk to Lumen](talk-to-lumen.md).
 Open `/private` on a configured, access-protected Vercel preview. The ordinary
 `/talk` page still starts as Guest. The [Continuity lab](continuity.md) still
 lets you vary the day and identity on synthetic stories without an account.
 Neither imports anything into a private conversation.
+
+## My entities
+
+**Use the same updated preview on both devices.** Opening a previous Lumen
+journal preserves its exchanges and learned voice. Creating an entity or
+changing Lumen's settings saves a version 2 record that older previews
+cannot open. No database migration is needed.
+
+1. On your laptop, open **Entity Studio → My entities** (`/private#entities`).
+   Sign in using the email code and choose **Continue privately**.
+2. Choose **+ New entity**. Call the first one Sol. Set curiosity and energy,
+   pick Gemini Flash Lite and Moth, then create. Try “Call me Mira. Remember
+   that my robot learned to dance.” Wait for **Saved**.
+3. Create Nova with the same traits, GPT-4.1 mini and Giant. Before introducing
+   yourself, choose **Test recall**. Nova should have no name or story for you.
+   Now try “Call me Mira. Remember that I painted blue stars.”
+4. Select each card in turn and swap the **Model** and **Voice** choices.
+   Listen with the play button. Check the ID under **Entity profile** and the
+   detail under **Shared memory**. Both stay with the selected entity. Wait for
+   **Saved**, then choose **End session**.
+5. Open the same link on your phone and sign in with the same address.
+   The last selected card opens first. Try **Test recall** on both cards.
+   Sol should remember the robot and Nova the stars. Correct an introduction
+   in **Saved exchanges** and repeat the test. Only that card should change.
+
+**What this measures.** Authentication reconnects you with your own profiles.
+The server answers narrow questions such as “Do you remember me?” from that
+entity's retained messages, even in Offline mode. It looks for an explicit
+English introduction and one short detail, favoring “Remember that …” over
+a recent project or experience. It skips interrupted turns and some sensitive
+phrases. The recognizer can miss or misread information. It never takes your
+name from your login address or an assistant's guess. The evidence disappears
+when its source is edited away, forgotten or aged out. Use the observer's
+deletion controls to erase stored text.
+
+For a **live model** check, enable **Share up to six recent exchanges** and
+ask an open-ended question such as “What should I try next with my project?”
+The selected model sees only the active conversation's recent context.
+Sharing resets when you switch models or entities. The host chooses available
+models. Offline keeps rule-based replies available without a gateway.
+An unavailable saved model falls back to Offline until you choose another
+or the provider is available on a later visit.
+
+**Storage and control.** Each account has one active device lease and room
+for Lumen and two custom profiles. The server assigns a stable ID. The name
+and starting traits stay fixed. The model, voice and preset speed can change.
+Each entity retains up to 32 exchanges, with a 15,000-byte journal limit per
+custom entity and the original 90,000 bytes for Lumen. Older turns roll off
+first. A long conversation can fill this space well before 32 exchanges.
+The entire account fits in one 128 KiB record. The active ID and revision
+guard against sending queued edits to the wrong entity.
+
+**Forget all** clears the selected conversation and learned voice while
+keeping the profile. **Entity profile → Delete entity** permanently removes
+a custom profile and its journal from the app. Lumen cannot be deleted.
+For compatibility with the previous voice preview, version 1 is written again
+only if all custom entities have been removed and Lumen is back to Offline,
+Adaptive and 1.35× preset speed. Keep using the new preview to keep your profiles.
 
 ## Try a real handoff
 
@@ -23,7 +81,7 @@ Neither imports anything into a private conversation.
    exchanges** in the observer for **Unfinished**. Wait for **Saved** before
    choosing **End session**. You do not need to set a reminder.
 4. On your phone, open the same protected preview and sign in with a fresh
-   email for the same address. Choose **Let Lumen ask about an unfinished topic** and optionally
+   code for the same address. Enable the unfinished-topic option and optionally
    **Play replies aloud**. Make sure the setting is private before continuing.
    Leave the page visible without typing or speaking for about 15 seconds.
 5. The observer shows the decision. If Lumen speaks, answer or interrupt.
@@ -39,18 +97,17 @@ return never generates a background message or switches the mic on.
 
 ## Finding my voice
 
-Use the **same updated preview on both devices**. Earlier previews enforce
-an exact journal format and cannot open a saved voice profile. To return
-to an older build, use **Reset voice** in the updated preview first.
+Use **Adaptive** for the entity whose voice you want to develop. Each
+profile keeps its own measurements and preferences.
 
-1. Sign in and choose **Let Lumen learn from its own voice this visit**.
+1. Sign in and let the returning entity learn from its own voice this visit.
    This enables spoken replies. You can type the entire conversation.
    A microphone and a live model are each optional.
 2. Try describing a new musical instrument or a robot. Spend several turns
    exploring it. Then describe something that went wrong. The same voice
    can sound different immediately as Lumen's mood changes. A lasting
    change needs agreement across separate measured replies.
-3. Check **Finding my voice** in the observer. **What Lumen heard** shows
+3. Check **Finding my voice** in the observer. **Last voice measurement** shows
    the last measured phrase, the desired sound and up to six changes.
    Turn off the mic and use **Hear original** and **Hear current** after a
    change. Both synthesize “I want to try that again.” with identical
@@ -60,9 +117,9 @@ to an older build, use **Reset voice** in the updated preview first.
    before sending a message. The learned voice plays with learning off.
    Choose **Learn from spoken replies** to keep learning. Neither mic
    permission nor consent to learn follows you to a new visit.
-5. A manual preset and speed in **Settings** apply for this visit and
-   pause learning. Choose **Lumen’s voice** to resume the saved style.
-   **Reset voice** under **What Lumen heard** erases voice state alone.
+5. A manual preset and its speed persist across devices and pause learning.
+   Choose **Adaptive** to resume the saved style.
+   **Reset voice** under **Last voice measurement** erases voice state alone.
    Correcting or forgetting any exchange clears all voice state because
    earlier contributions cannot be subtracted from the aggregate.
    **Forget all** clears both the journal and the voice.
@@ -94,7 +151,7 @@ Speech pace is a rough proxy because words differ in length.
 This policy is deterministic. The targets are hand-set, while the settings
 that approach them depend on experience. There is no vote from the model,
 listener ratings or social confidence. The pilot learns separately for
-Lumen with each authenticated account. It does not learn a shared voice
+each entity in each authenticated account. It does not learn a shared voice
 across strangers, clone anyone's voice or change the entity's name.
 
 ### Evidence and retention
@@ -124,8 +181,8 @@ across strangers, clone anyone's voice or change the entity's name.
 ## How it works
 
 - Supabase Auth identifies the person. No voiceprint, device fingerprint,
-  name or similarity score grants access. Lumen has a fixed identity. Each
-  account gets its own conversation and relationship state.
+  name or similarity score grants access. Each entity in an account gets
+  its own conversation and relationship state.
 - The database checks the signed session ID and account against Auth on
   each memory operation. A private helper does only this check. The
   public function runs with the caller's privileges. Signing out blocks
@@ -136,7 +193,7 @@ across strangers, clone anyone's voice or change the entity's name.
   takeover. Hiding the page ends the session. A network loss can prevent an
   in-flight save or release. Reopen after the timeout to check the last
   saved exchange.
-- The server reconstructs Lumen's state from bounded, timestamped text.
+- The server reconstructs the active entity's state from bounded, timestamped text.
   Time comes from Postgres. Time apart ages interests, while a new pause
   starts on attachment. Explicit English project phrases open possible
   topics. The existing initiative policy considers eligible goals, social
@@ -152,12 +209,11 @@ across strangers, clone anyone's voice or change the entity's name.
   as interrupted with no confirmed words. It does not automatically repeat
   the question. The client reports playback, which cannot establish what a
   person actually heard.
-- A session stores up to 32 recent exchanges and at most 90,000 bytes of
-  journal JSON. Older entries roll off. Durable quiet requests survive
+- Durable quiet requests survive
   trimming. The observer can correct a human message, forget an exchange
   or forget all. An edit clears potentially dependent assistant replies
   from that point forward and preserves later human messages. Forget all
-  leaves an empty revision to reject stale writers.
+  advances the account revision to reject stale writers.
 
 ## Privacy
 
@@ -204,7 +260,7 @@ and account retain the conversation across preview updates.
    bundle without changing other deployments. Keep the output outside the
    checkout and verify `privateEnabled` on `GET /api/lumen`. Missing configuration,
    loopback and production builds keep private sign-in unavailable. The
-   preview may offer Gemini through the configured Vercel AI Gateway.
+   preview may offer Gemini Flash Lite and GPT-4.1 mini through the configured Vercel AI Gateway.
    Real provider usage can incur charges. Check the configured budget.
 5. Before inviting anyone, test a fresh sign-in on both devices, one
    live turn, microphone interruption, account separation, lease expiry,

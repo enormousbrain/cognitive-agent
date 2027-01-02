@@ -1,5 +1,12 @@
 # Entity Studio
 
+For a conversation you can resume on another device, choose **My entities**
+on a configured protected preview. [Try the two-entity handoff](private-lumen.md#my-entities)
+with your own profiles, models and voices. The signed-in workspace starts
+separately from the synthetic experiments below.
+
+## Local experiments
+
 Run `python -m cognitive_agent.lab` and open [Entity Studio](http://127.0.0.1:8765/studio).
 No keys or external services are needed. Lumen and Sol are independent lab
 identities. They start with identical drives, initiative traits, a confidence
