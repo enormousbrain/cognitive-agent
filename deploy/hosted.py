@@ -1,0 +1,96 @@
+"""Dedicated Entities function. No Lab, Studio, guest or filesystem controls."""
+from http.server import BaseHTTPRequestHandler
+import json
+import re
+from urllib.parse import urlsplit
+
+from cognitive_agent import hosted_auth
+from cognitive_agent.hosted_store import rpc
+from cognitive_agent.playground import Problem
+
+ORIGIN = "https://enormousbrain.com"
+COOKIE = "__Secure-eb-console"
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    if len(pairs) != len(obj):
+        raise ValueError
+    return obj
+
+
+class handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def single(self, key):
+        values = self.headers.get_all(key, [])
+        if len(values) > 1:
+            raise ValueError
+        return values[0] if values else ""
+
+    def raw(self, limit):
+        length = self.single("Content-Length")
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or not re.fullmatch("[0-9]{1,6}", length) or not 0 < int(length) <= limit
+                or self.single("Content-Type").split(";")[0].strip().lower() != "application/json"):
+            raise ValueError
+        data = self.rfile.read(int(length))
+        if len(data) != int(length):
+            raise ValueError
+        return data
+
+    def payload(self, limit):
+        data = json.loads(self.raw(limit).decode("utf-8"), object_pairs_hook=unique)
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+
+    def console(self):
+        if (self.single("Origin") != ORIGIN or self.single("Sec-Fetch-Site") not in ("", "same-origin")
+                or "Authorization" in self.headers):
+            raise Problem(403, "same_origin_required")
+        body = self.payload(32_768)
+        cookies = [item.strip().split("=", 1)[1] for item in self.single("Cookie").split(";")
+                   if item.strip().startswith(COOKIE + "=")]
+        if len(cookies) > 1:
+            raise ValueError
+        session = cookies[0] if cookies else ""
+        data, self.cookie = hosted_auth.handle(body, rpc, session)
+        return 200, data
+
+    def route(self):
+        path = urlsplit(self.path).path
+        if path == "/entities/status" and self.command == "GET":
+            if not rpc("health", {}).get("ready"):
+                raise Problem(503, "unavailable")
+            return 200, {"ready": True}
+        if path == "/entities/console" and self.command == "POST":
+            return self.console()
+        raise Problem(404, "not_found")
+
+    def dispatch(self):
+        self.cookie = None
+        try:
+            status, data = self.route()
+        except Problem as exc:
+            status, data = exc.status, {"error": exc.code}
+        except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
+            status, data = 400, {"error": "invalid_request"}
+        except Exception:
+            status, data = 503, {"error": "unavailable"}
+        raw = json.dumps(data, allow_nan=False).encode() if data is not None else b""
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store, private")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if self.cookie is not None and status == 200:
+            ttl = 43200 if self.cookie else 0
+            self.send_header("Set-Cookie", f"{COOKIE}={self.cookie}; Path=/entities/console; "
+                             f"Max-Age={ttl}; HttpOnly; SameSite=Strict; Secure")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    do_GET = do_POST = dispatch
