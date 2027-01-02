@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from cognitive_agent import hosted_auth, hosted_console, hosted_keys, hosted_mcp
+from cognitive_agent import hosted_auth, hosted_billing, hosted_console, hosted_keys, hosted_mcp
 from cognitive_agent.models import ChatCompletionsFaculty
 from cognitive_agent.hosted_store import rpc
 from cognitive_agent.playground import Problem
@@ -69,6 +69,13 @@ class handler(BaseHTTPRequestHandler):
         if len(cookies) > 1:
             raise ValueError
         session = cookies[0] if cookies else ""
+        if body.get("action") in ("billing", "checkout", "portal"):
+            account = body.pop("account")
+            who = hosted_auth.session_digest(session)
+            user = rpc("auth_session", {"who": who})["user"] if who else None
+            if not user or user["id"] != account:
+                raise Problem(401, "session_changed")
+            return 200, hosted_billing.handle(body, rpc, session)
         if body.get("action") in hosted_keys.ACTIONS:
             account = body.pop("account")
             return 200, hosted_keys.manage(body, rpc, hosted_auth.session_digest(session), account)
@@ -100,6 +107,11 @@ class handler(BaseHTTPRequestHandler):
 
     def route(self):
         path = urlsplit(self.path).path
+        if path == "/entities/stripe/webhook":
+            if self.command != "POST":
+                raise Problem(405, "method_not_allowed")
+            signature = self.single("Stripe-Signature")
+            return 200, hosted_billing.webhook(self.raw(262_144), signature, rpc)
         if path == "/entities/mcp":
             if self.command != "POST":
                 raise Problem(405, "method_not_allowed")
@@ -137,7 +149,7 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store, private")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        if status == 405 and self.path == "/entities/mcp":
+        if status == 405 and urlsplit(self.path).path in ("/entities/mcp", "/entities/stripe/webhook"):
             self.send_header("Allow", "POST")
         if self.cookie is not None and status == 200:
             ttl = 43200 if self.cookie else 0

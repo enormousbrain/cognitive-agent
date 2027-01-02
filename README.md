@@ -13,6 +13,7 @@ Start at [enormousbrain.com/entities](https://enormousbrain.com/entities). Redee
 - [Python and Node integration](docs/hosted-sdk.md)
 - [Remote and local MCP](docs/mcp.md)
 - [Operations, data handling and limits](docs/cloud.md)
+- [Free beta and optional subscriptions](docs/hosted-billing.md)
 
 ## Build an entity locally
 

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "cognitive_agent/lab_web"
 MODULES = """__init__ core store models lumen lumen_stream initiative reactions talk personal
 registry private_store retention voice_memory study study_probes meeting loan social social_api
-continuity recall studio rehearsal becoming entities playground hosted_auth hosted_store hosted_console hosted_keys hosted_mcp""".split()
+continuity recall studio rehearsal becoming entities playground hosted_auth hosted_store hosted_console hosted_keys hosted_mcp hosted_billing""".split()
 ASSETS = "connect.mjs account.mjs beta.mjs beta.css entities.css entities.mjs lumen-audio.mjs".split()
 
 
@@ -39,7 +39,7 @@ def build(out):
     (out / "public/console.html").write_text(html)
     simulator = out / "public/entities/simulator.html"
     simulator.write_text(simulator.read_text().replace('"/bot.', '"/entities/bot.'))
-    (out / "requirements.txt").write_text("webauthn==2.8.0\n")
+    (out / "requirements.txt").write_text("webauthn==2.8.0\nstripe==17.2.0\n")
     csp = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
            "connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; "
            "form-action 'self'; frame-ancestors 'none'")
@@ -52,7 +52,7 @@ def build(out):
         "headers": [{"source": "/(.*)", "headers": [{"key": k, "value": v} for k, v in headers.items()]}],
         "rewrites": [{"source": path, "destination": "/console.html"} for path in ("/entities", "/entities/")]
         + [{"source": "/entities/" + path, "destination": "/api/hosted"}
-           for path in ("status", "console", "v1/:path*", "mcp")],
+           for path in ("status", "console", "v1/:path*", "mcp", "stripe/webhook")],
     }
     (out / "vercel.json").write_text(json.dumps(config, indent=2) + "\n")
 

@@ -1,7 +1,7 @@
-// Run the actual UI module against temporary loopback hosts. No providers or accounts.
+// Run the actual UI against loopback hosts and a synthetic beta account.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -16,7 +16,7 @@ class Element {
   checked = false;
   append(...nodes) { this.children.push(...nodes); }
   add(option) { this.append(option); }
-  replaceChildren() { this.children = []; }
+  replaceChildren(...nodes) { this.children = nodes; }
   set textContent(text) { this.text = String(text); this.replaceChildren(); }
   get textContent() { return (this.text || '') + this.children.map(c => c.textContent ?? c).join(''); }
   setAttribute(name,value) { this[name] = value; }
@@ -45,7 +45,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
   const request = fetch;
   const html = hosted ? readFileSync(new URL('../cognitive_agent/lab_web/entities.html',import.meta.url),'utf8')
     : await (await request(origin+'/entities')).text();
-  const elements = new Map([...html.matchAll(/id="([^"]+)"[^>]*>/g)].map(([tag,id]) =>
+  return mountConsole(t,html,origin,hosted);
+}
+
+async function mountConsole(t,html,origin,hosted,cloud) {
+  const request = fetch;
+  const elements = new Map([...html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)].map(([tag,id]) =>
     [id,Object.assign(new Element(),{hidden:tag.includes('hidden')})]));
   const $ = id => elements.get(id);
   const panes = [...html.matchAll(/data-pane="([^"]+)"/g)].map(([,pane]) => ({dataset:{pane},
@@ -55,7 +60,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
       querySelectorAll:() => panes, querySelector:() => new Element()},
     Option:class {}, addEventListener(){}, confirm:() => true, history:{replaceState(){}},
     location:new URL(origin+'/entities'),
-    fetch:(path,options={}) => request(origin+path,{...options,headers:{...options.headers,
+    fetch:cloud ? () => assert.fail('Unexpected network request') :
+      (path,options={}) => request(origin+path,{...options,headers:{...options.headers,
       Origin:hosted ? origin.replace('http:', 'https:') : origin}})
   };
   if (!globalThis.crypto) globals.crypto = webcrypto;
@@ -72,10 +78,91 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
     await $(id).onsubmit({preventDefault(){}});
     await settle();
   }
-  await import('../cognitive_agent/lab_web/entities.mjs?hosted='+hosted);
+  const {loadWorkspace} = await import('../cognitive_agent/lab_web/entities.mjs?hosted='+hosted);
+  if (cloud) await loadWorkspace(cloud.user,cloud.post);
   await settle();
   return {$,settle,submit,integrate:() => panes.find(p => p.dataset.pane === 'integrate').onclick()};
 }
+
+test('invited developer creates a hosted entity and connects it without leaking the key', async t => {
+  const html = execFileSync('python3',['-B','-c',`
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from scripts.build_entities import build
+with TemporaryDirectory() as folder:
+    build(Path(folder))
+    print((Path(folder)/'public/console.html').read_text())`],
+    {cwd:new URL('../',import.meta.url),encoding:'utf8'});
+  const user = {id:'synthetic-account'}, id = 'a'.repeat(32), key = 'b'.repeat(32);
+  const calls = [];
+  const billing = {enabled:false,plan:'beta',review:false,checkout:false,portal:false};
+  let item;
+  async function post(body) {
+    calls.push(body);
+    switch (body.action) {
+      case 'models': return {hosted:false,cloud:true,models:[{label:'mock',name:'Offline'}]};
+      case 'billing': return {...billing};
+      case 'usage': return {used:item?.used ?? 0,limit:100,count:item ? 1 : 0,capacity:3,plan:'beta'};
+      case 'list': return {entities:[]};
+      case 'create':
+        item = {id,config:body.config,revision:1,keys:[],used:0,memory:{entries:[]}};
+        return structuredClone(item);
+      case 'turn': {
+        const reply = 'Hello from Orbit.';
+        item.used++;
+        item.memory.entries.push({message:body.message,reply});
+        item.receipt = {reply,delivery:'warm',intent:'chat',source:'offline',elapsed_ms:3};
+        return structuredClone(item);
+      }
+      case 'issue':
+        item.keys.push({id:key,label:body.label,scope:body.scope,used:0,revoked:false});
+        return {key_id:key,token:'ebk_'+'t'.repeat(43)};
+      case 'get': return structuredClone(item);
+      default: throw Error('Unknown beta operation');
+    }
+  }
+  const {$,submit,integrate} = await mountConsole(t,html,'https://enormousbrain.com','beta',{user,post});
+  assert.equal($('empty').hidden,false);
+  assert.equal($('allowance').hidden,false);
+  assert.ok($('checkout').hidden && $('portal').hidden && $('review').hidden);
+  assert.equal($('totals').textContent,'0 of 3 entities');
+  assert.equal($('meter').max,100);
+  await $('new').onclick();
+  $('name').value = 'Orbit';
+  await submit('profile');
+  assert.equal($('title').textContent,'Orbit');
+  assert.equal($('totals').textContent,'1 of 3 entities');
+  $('message').value = 'Hello';
+  await submit('chat');
+  assert.match($('transcript').textContent,/Hello from Orbit/);
+  assert.equal($('meter').value,1);
+  assert.ok(calls.find(call => call.action === 'turn').request_id);
+  integrate();
+  assert.ok($('local-guide').hidden && $('local-run').hidden && !$('connections').hidden);
+  $('grant').value = 'Test app';
+  $('scope').value = 'read';
+  await submit('issue');
+  assert.ok(!$('secret').hidden && $('token').textContent.startsWith('ebk_'));
+  assert.ok($('keys').textContent.includes('Test app'));
+  assert.ok($('sample').textContent.includes('https://enormousbrain.com/entities/v1/' + id));
+  assert.ok($('connections').textContent.includes(id));
+  for (const node of ['keys','sample','connections','endpoint']) {
+    assert.ok(!$(node).textContent.includes('ebk_'));
+  }
+  $('hide').onclick();
+  assert.ok($('secret').hidden && !$('token').textContent);
+  Object.assign(billing,{enabled:true,checkout:true});
+  await $('refresh').onclick();
+  assert.ok(!$('checkout').hidden && $('portal').hidden);
+  Object.assign(billing,{checkout:false,portal:true,review:true});
+  await $('refresh').onclick();
+  assert.ok($('checkout').hidden && !$('portal').hidden && !$('review').hidden);
+  billing.enabled = false;
+  await $('refresh').onclick();
+  assert.ok($('checkout').hidden && $('portal').hidden && $('review').hidden);
+  assert.ok(calls.every(body => body.account === user.id));
+  assert.ok(!calls.some(body => ['checkout','portal'].includes(body.action)));
+});
 
 test('local console creates isolated entities and shows a revocable integration key once', async t => {
   const {$,settle,submit,integrate} = await openConsole(t);
